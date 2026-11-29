@@ -25,6 +25,9 @@ from urllib.parse import parse_qsl, quote, unquote, urlparse
 from ibkr_flex import read_flex
 from ibkr_schedule import next_basket_schedule
 from openrouter_transport import ConnectionDeadline, fetch_completion
+from pathlib import Path as _UiPrefsPath
+import ui_prefs
+_UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
 
 
 ROOT = Path(__file__).resolve().parent
@@ -4569,6 +4572,8 @@ class Handler(SimpleHTTPRequestHandler):
         return json.loads(self.rfile.read(content_length).decode("utf-8"))
 
     def do_GET(self):
+        if ui_prefs.handle_get(self, _UI_PREFS_PATH):
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/api/portfolios/ibkr-schedule":
             try:
@@ -4768,6 +4773,8 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if ui_prefs.handle_post(self, _UI_PREFS_PATH):
+            return
         parsed = urlparse(self.path)
         if parsed.path in ("/api/portfolios/ibkr-cash", "/api/portfolios/ibkr-positions"):
             if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
