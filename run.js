@@ -1625,8 +1625,8 @@ resultRows.addEventListener("click", (event) => {
   if (navigationButton) {
     event.preventDefault();
     event.stopPropagation();
-    saveRunViewState();
-    window.location.href = navigationButton.dataset.navigationUrl;
+    // Search, Chart and Dashboard open in a new tab so the ranking stays where it was.
+    window.open(navigationButton.dataset.navigationUrl, "_blank", "noopener");
     return;
   }
   const redriveButton = event.target.closest("[data-redrive-ticker]");
