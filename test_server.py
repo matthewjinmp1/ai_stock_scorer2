@@ -231,7 +231,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_price_chart_before_details(self):
@@ -249,7 +249,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_dashboard_before_details(self):
@@ -270,8 +270,53 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
         )
+
+    def test_version_7_ranking_columns_add_conclusion_before_search(self):
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)",
+                (
+                    server.RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"],
+                    json.dumps({"version": 7, "columns": ["score", "company", "search", "time"]}),
+                    int(time.time()),
+                ),
+            )
+
+        self.assertEqual(
+            server.get_run_table_columns_preference("ranking"),
+            ["score", "company", "conclusion", "search", "time"],
+        )
+
+    def test_saved_column_order_places_new_column_after_its_default_neighbour(self):
+        allowed = ("position",) + server.RUN_TABLE_COLUMN_KEYS + ("redrive",)
+        saved = [key for key in allowed if key != "conclusion"]
+        saved.remove("error")
+        saved.insert(saved.index("chart"), "error")  # user moved Error after Search
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)",
+                (server.RUN_TABLE_COLUMN_ORDER_PREFERENCE_KEYS["ranking"], json.dumps(saved), int(time.time())),
+            )
+
+        order = server.get_run_table_column_order_preference("ranking")
+        self.assertEqual(order[order.index("error") + 1], "conclusion")
+        self.assertEqual(sorted(order), sorted(allowed))
+
+    def test_response_conclusion_finds_the_section_in_common_formats(self):
+        cases = {
+            "Analysis.\n\n## Conclusion\nStrong moat.\n\nMore text.\n\nscore: 70": "Strong moat.\n\nMore text.",
+            "Body\n**Conclusion:** Fine company.\n**score: 60**": "Fine company.",
+            "Body\n**Conclusion (approx. 100 words):**\nText here.\n\n---\nScore: 5": "Text here.",
+            "Body\n**6. Conclusion**\nBelow market.\n\n## Score\n40": "Below market.",
+            "Body\n\nIn conclusion, a decent pick.\n55": "In conclusion, a decent pick.",
+            "Just a number: 50": None,
+            "": None,
+        }
+        for response, expected in cases.items():
+            with self.subTest(response=response):
+                self.assertEqual(server.response_conclusion(response), expected)
 
     def test_score_percentiles_use_average_rank_for_ties(self):
         results = [

@@ -156,7 +156,20 @@ function resultCompanyCell(result) {
   )}</strong><span class="ticker">${escapeHtml(result.ticker)}</span></div></div>`;
 }
 
+// The one stock whose conclusion is open below its row (opening another closes it).
+let openConclusionTicker = null;
+
+// Conclusion text as paragraphs, with **bold** kept.
+function conclusionHtml(text) {
+  return String(text).trim().split(/\n\s*\n/).map((paragraph) =>
+    `<p>${escapeHtml(paragraph.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</p>`
+  ).join("");
+}
+
 const runResultsTable = new DataTable({
+  rowDetail: (result) => openConclusionTicker === result.ticker && result.conclusion
+    ? `<div class="conclusion-text"><span>${escapeHtml(result.company_name || result.ticker)} · conclusion</span>${conclusionHtml(result.conclusion)}</div>`
+    : null,
   table: rankingTable,
   body: resultRows,
   selector: columnSelector,
@@ -199,6 +212,9 @@ const runResultsTable = new DataTable({
     { key: "time", label: "Time", sortKey: "durationMs", render: (result) => formatCompactSeconds(result.duration_ms) },
     { key: "cost", label: "Cost", sortKey: "cost", render: (result) => formatCompactCents(result.cost) },
     { key: "error", label: "Error", sortKey: "error", cellClass: "error-cell", available: (_context, view) => view === "failed", render: (result) => `<span>${result.error ? escapeHtml(result.error) : ""}</span>` },
+    { key: "conclusion", label: "Conclusion", cellClass: "search-cell", available: (_context, view) => view === "ranking", render: (result) => result.conclusion
+      ? `<button class="details-link" type="button" data-conclusion-ticker="${escapeHtml(result.ticker)}" aria-expanded="${openConclusionTicker === result.ticker}">${openConclusionTicker === result.ticker ? "Hide" : "Conclusion"}</button>`
+      : "" },
     { key: "search", label: "Search", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`https://www.google.com/search?q=${encodeURIComponent(`what does ${result.company_name} (ticker: ${result.ticker}) do`)}`)}">Search</button>` },
     { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`https://www.google.com/search?q=${encodeURIComponent(`${result.ticker} stock`)}`)}">Chart</button>` },
     { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`http://localhost:3000/?ticker=${encodeURIComponent(result.ticker)}`)}" title="Open stock dashboard">Dashboard</button>` },
@@ -1627,6 +1643,15 @@ resultRows.addEventListener("click", (event) => {
     event.stopPropagation();
     // Search, Chart and Dashboard open in a new tab so the ranking stays where it was.
     window.open(navigationButton.dataset.navigationUrl, "_blank", "noopener");
+    return;
+  }
+  const conclusionButton = event.target.closest("[data-conclusion-ticker]");
+  if (conclusionButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    const ticker = conclusionButton.dataset.conclusionTicker;
+    openConclusionTicker = openConclusionTicker === ticker ? null : ticker;
+    runResultsTable.renderBody();
     return;
   }
   const redriveButton = event.target.closest("[data-redrive-ticker]");

@@ -78,6 +78,7 @@ export class DataTable {
     onSort = null,
     onRowClick = null,
     statusElement = null,
+    rowDetail = null,
   }) {
     this.table = table;
     this.body = body || table?.querySelector("tbody");
@@ -95,6 +96,8 @@ export class DataTable {
     this.onSort = onSort;
     this.onRowClick = onRowClick;
     this.statusElement = statusElement;
+    // Optional (row, index) => HTML shown in a full-width row right below that row, or null.
+    this.rowDetail = rowDetail;
     this.scope = "default";
     this.context = {};
     this.rows = [];
@@ -270,7 +273,9 @@ export class DataTable {
             : column.cellClass || "";
           return `<td data-label="${escapeHtml(column.label)}" data-table-column="${escapeHtml(column.key)}"${cellClass ? ` class="${escapeHtml(cellClass)}"` : ""}>${rendered ?? ""}</td>`;
         }).join("");
-        return `<tr${rowClass ? ` class="${escapeHtml(rowClass)}"` : ""}${attrs ? ` ${attrs}` : ""}>${cells}</tr>`;
+        const detail = this.rowDetail ? this.rowDetail(row, index, this.context) : null;
+        return `<tr${rowClass ? ` class="${escapeHtml(rowClass)}"` : ""}${attrs ? ` ${attrs}` : ""}>${cells}</tr>`
+          + (detail ? `<tr class="row-detail"><td colspan="${columns.length}">${detail}</td></tr>` : "");
       })
       .join("");
   }
@@ -368,8 +373,8 @@ export class DataTable {
     this.body?.addEventListener("click", (event) => {
       if (!this.onRowClick || event.target.closest("button, a, input, select, textarea")) return;
       const row = event.target.closest("tr");
-      if (!row) return;
-      const index = [...this.body.children].indexOf(row);
+      if (!row || row.classList.contains("row-detail")) return;
+      const index = [...this.body.children].filter((tr) => !tr.classList.contains("row-detail")).indexOf(row);
       if (index >= 0 && this.rows[index]) this.onRowClick(this.rows[index], event);
     });
     this.selector?.addEventListener("change", (event) => {

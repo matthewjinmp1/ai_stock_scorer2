@@ -203,6 +203,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "time",
     "cost",
     "error",
+    "conclusion",
     "search",
     "chart",
     "dashboard",
@@ -1152,9 +1153,14 @@ def get_column_order_preference(preference_key, allowed_columns):
         return list(allowed_columns)
     if not isinstance(stored_order, list):
         return list(allowed_columns)
-    valid_order = [column for column in stored_order if column in allowed_columns]
-    valid_order.extend(column for column in allowed_columns if column not in valid_order)
-    return list(dict.fromkeys(valid_order))
+    valid_order = list(dict.fromkeys(column for column in stored_order if column in allowed_columns))
+    # Columns added since the order was saved go after the column they follow by default.
+    for index, column in enumerate(allowed_columns):
+        if column in valid_order:
+            continue
+        previous = next((key for key in reversed(allowed_columns[:index]) if key in valid_order), None)
+        valid_order.insert(valid_order.index(previous) + 1 if previous else 0, column)
+    return valid_order
 
 
 def save_column_order_preference(preference_key, columns, allowed_columns, label):
@@ -1244,6 +1250,11 @@ def get_run_table_columns_preference(view="ranking"):
             insert_at = valid_columns.index("score") + 1 if "score" in valid_columns else 0
             valid_columns.insert(insert_at, "scorePercentile")
         migrated = True
+    if stored_version < 8:
+        if preference_key == RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"] and "conclusion" not in valid_columns:
+            before = next((key for key in ("search", "chart", "dashboard", "actions") if key in valid_columns), None)
+            valid_columns.insert(valid_columns.index(before) if before else len(valid_columns), "conclusion")
+        migrated = True
     if migrated:
         save_run_table_columns_preference(valid_columns, view)
     elif valid_columns:
@@ -1278,7 +1289,7 @@ def save_run_table_columns_preference(columns, view="ranking"):
             """,
             (
                 preference_key,
-                json.dumps({"version": 7, "columns": selected_columns}),
+                json.dumps({"version": 8, "columns": selected_columns}),
                 int(time.time()),
             ),
         )
@@ -2974,7 +2985,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         ) / 2
     correlation, correlation_sample_size = size_score_correlation(successful)
 
-    payload["results"] = rows[offset:offset + page_size]
+    payload["results"] = add_conclusions(run_id, rows[offset:offset + page_size]) if view == "ranking" else rows[offset:offset + page_size]
     payload["result_page"] = {
         "page": page,
         "page_size": page_size,
@@ -3889,6 +3900,64 @@ def mark_interrupted_runs():
                 ("stopped", now, final_error, row["id"]),
             )
         connection.commit()
+
+
+# "## Conclusion", "**6. Conclusion**", "**About 100-word conclusion:**", "Final conclusion:"
+CONCLUSION_HEADING = re.compile(
+    r"^[\s#>*_]*(?:\d+[.)]\s*)?(?:(?:final|about|brief)\s+)?(?:[\d~]+[-\s]word\s+)?conclusions?\b", re.I
+)
+IN_CONCLUSION = re.compile(r"^[\s*_]*in conclusion\b", re.I)
+CONCLUSION_END = re.compile(
+    r"^\s*(?:#{1,6}\s|\*\*[^*]+\*\*\s*:?\s*$|__[^_]+__\s*$|[-*_]{3,}\s*$)"
+)
+# "score: 72", "**Final score: 72**", or the bare number models end with.
+SCORE_LINE = re.compile(r"^[\s#>*_]*(?:(?:final\s+)?score\b[^a-z]*|\d+(?:\.\d+)?[\s*_]*)$", re.I)
+
+
+def response_conclusion(text):
+    """The response's Conclusion section ("## Conclusion", "**Conclusion:** ...", "Conclusion:"), without
+    its heading or a trailing score line. None when the response has no such section."""
+    if not text:
+        return None
+    lines = str(text).replace("\r\n", "\n").split("\n")
+    starts = [index for index, line in enumerate(lines) if CONCLUSION_HEADING.match(line)]
+    if starts:
+        start = starts[-1]
+        heading = lines[start]
+        # "**Conclusion:** It is..." keeps the text after the colon; a heading on its own line keeps nothing.
+        colon = heading.find(":", CONCLUSION_HEADING.match(heading).end())
+        body = [heading[colon + 1:].lstrip("*_ \t")] if colon >= 0 else []
+    else:
+        # No heading: a closing paragraph that starts "In conclusion, ..." counts, sentence and all.
+        starts = [index for index, line in enumerate(lines) if IN_CONCLUSION.match(line)]
+        if not starts:
+            return None
+        start = starts[-1]
+        body = [lines[start]]
+    for line in lines[start + 1:]:
+        if CONCLUSION_END.match(line) or SCORE_LINE.match(line):
+            break
+        body.append(line)
+    while body and (not body[-1].strip() or SCORE_LINE.match(body[-1])):
+        body.pop()
+    conclusion = "\n".join(body).strip()
+    return conclusion or None
+
+
+def add_conclusions(run_id, rows):
+    """Adds each row's conclusion text (or None). Only these rows' responses are read."""
+    tickers = [row["ticker"] for row in rows if row.get("score") is not None]
+    found = {}
+    if tickers:
+        with db_connect() as connection:
+            for ticker, raw in connection.execute(
+                f"SELECT ticker, raw_response FROM scoring_results WHERE run_id = ? AND ticker IN ({','.join('?' * len(tickers))})",
+                (run_id, *tickers),
+            ):
+                found[ticker] = response_conclusion(raw)
+    for row in rows:
+        row["conclusion"] = found.get(row["ticker"])
+    return rows
 
 
 def parse_numeric_score(text):

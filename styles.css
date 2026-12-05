@@ -1311,6 +1311,39 @@ table {
   white-space: nowrap;
 }
 
+.ranking-table .row-detail td {
+  padding: 0;
+  white-space: normal;
+  overflow: visible;
+  background: #f8fafd;
+}
+
+/* Stays at the left edge of the view when the wide table is scrolled sideways. */
+.ranking-table .conclusion-text {
+  position: sticky;
+  left: 0;
+  max-width: min(90ch, calc(100vw - 80px));
+  padding: 12px 16px 14px;
+  line-height: 1.55;
+}
+
+.ranking-table .conclusion-text > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.ranking-table .conclusion-text p {
+  margin: 0 0 8px;
+}
+
+.ranking-table .conclusion-text p:last-child {
+  margin-bottom: 0;
+}
+
 .ranking-table .details-link {
   width: auto;
   min-width: max-content;
