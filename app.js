@@ -654,6 +654,8 @@ function isSubagentModel(modelId = modelSelect.value) {
 function updateSubagentFormState() {
   const subagent = isSubagentModel();
   if (subagentModeHelp) subagentModeHelp.hidden = !subagent;
+  reasoningSelect.closest("label").hidden = subagent;
+  reasoningSelect.closest(".run-options").classList.toggle("subagent", subagent);
   maxTokensInput.closest("label").hidden = subagent;
   lowCostModeInput.closest("label").hidden = subagent;
   responseCacheInput.closest("label").hidden = subagent;

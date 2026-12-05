@@ -522,6 +522,13 @@ button:hover {
   grid-column: 2 / span 2;
 }
 
+/* Subagent runs hide four fields, so the notes no longer sit under theirs: give each a full row. */
+.run-options.subagent p,
+.run-options.subagent #companyCountHelp,
+.run-options.subagent #confidenceFilterHelp {
+  grid-column: 1 / -1;
+}
+
 .run-toggle-control {
   display: flex;
   align-items: center;
