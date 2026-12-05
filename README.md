@@ -99,12 +99,16 @@ it in, the assistant does this against the running app on port 3001:
 
    ```bash
    curl -s -X POST localhost:3001/api/runs/<id>/results -H 'Content-Type: application/json' \
-     -d '{"model": "claude-sonnet-5-5", "results": [{"ticker": "AAPL", "score": 64, "rawResponse": "<the subagent's full answer>"}]}'
+     -d '{"model": "claude-sonnet-5-5", "results": [{"ticker": "AAPL", "score": 64, "durationMs": 48210, "totalTokens": 31877, "rawResponse": "<the subagent's full answer>"}]}'
    ```
 
    - `model` is required: the exact model id the subagent ran on. Give it once for the batch
      (as above) or per result; a per-result `model` wins. A result without one is rejected
      with a 400 error, and nothing in that batch is saved.
+   - Send each subagent's time and tokens too: `durationMs` and `totalTokens`, plus
+     `inputTokens`/`outputTokens` if known. Claude Code reports `duration_ms` and
+     `total_tokens` in each subagent's usage when it finishes; copy those. They fill the
+     Time and Total Tokens columns and the run's average tokens and time cards.
    - Several stocks can go in one `results` list. A single object without the list also
      works, with `model` inside it.
    - Leave out `score` and the last number in `rawResponse` is used.
@@ -115,8 +119,9 @@ it in, the assistant does this against the running app on port 3001:
    the last one is saved, the run turns `completed` and shows in Runs like any other.
    To resume after an interruption, repeat step 2: it lists only the stocks still unscored.
 
-Token, cost and timing columns stay at zero for these runs. Each result keeps the model
-that produced it, shown on the run's Model card and on each stock's Details page.
+Cost stays at zero for these runs, and time and tokens show only where a subagent's usage
+was sent. Each result keeps the model that produced it, shown on the run's Model card and
+on each stock's Details page.
 Reasoning, token limit, low cost mode and the response cache are hidden in the form
 because nothing uses them.
 

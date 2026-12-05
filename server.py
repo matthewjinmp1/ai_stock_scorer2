@@ -57,6 +57,14 @@ PROVIDER_SLUGS = {
     "SiliconFlow": "siliconflow",
 }
 SUBAGENT_MODEL_ID = "subagents"
+# Submitted field -> scoring_results column, for what a subagent reports about its own run.
+SUBAGENT_USAGE_FIELDS = {
+    "durationMs": "subagent_duration_ms",
+    "totalTokens": "subagent_total_tokens",
+    "inputTokens": "subagent_prompt_tokens",
+    "outputTokens": "subagent_completion_tokens",
+}
+SUBAGENT_USAGE_COLUMNS = tuple(SUBAGENT_USAGE_FIELDS.values())
 MODEL_OPTIONS = [
     {
         "id": SUBAGENT_MODEL_ID,
@@ -1090,6 +1098,10 @@ def ensure_scoring_schema():
         if "model" not in result_columns:
             # Which model produced a subagent result (OpenRouter results use the run's model).
             connection.execute("ALTER TABLE scoring_results ADD COLUMN model TEXT")
+        # Usage a subagent reported (OpenRouter results keep theirs in the AI request log).
+        for column in SUBAGENT_USAGE_COLUMNS:
+            if column not in result_columns:
+                connection.execute(f"ALTER TABLE scoring_results ADD COLUMN {column} INTEGER")
         connection.execute(
             """
             UPDATE scoring_runs
@@ -2538,7 +2550,8 @@ def get_run(run_id, include_raw_response=True):
             SELECT scoring_results.ticker, company_name, scoring_results.rank,
                    scoring_results.market_cap, scoring_results.market_cap_value,
                    scoring_results.price, scoring_results.country,
-                   score{raw_response_column}, error, created_at, scoring_results.model
+                   score{raw_response_column}, error, created_at, scoring_results.model,
+                   {", ".join(SUBAGENT_USAGE_COLUMNS)}
             FROM scoring_results
             WHERE run_id = ?
             ORDER BY score IS NULL, score DESC, rank ASC
@@ -2591,6 +2604,7 @@ def get_run(run_id, include_raw_response=True):
     payload["stats"] = ai_request_stats_for_run(run_id, run["max_tokens"])
     payload["provider_stats"] = provider_stats_for_run(run_id)
     payload["stats"]["recent_average_latency_ms"] = recent_average_latency_ms(run["model"])
+    apply_subagent_usage(payload)
     payload["scoring_concurrency"] = scoring_concurrency()
     payload["incomplete_count"] = incomplete_company_count(run_id)
     payload["company_tickers"] = [company["ticker"] for company in scoring_companies_for_run(run_id)]
@@ -4407,15 +4421,16 @@ def call_openrouter(
     return content
 
 
-def save_result(connection, run_id, company, score, raw_response, error, model=None):
+def save_result(connection, run_id, company, score, raw_response, error, model=None, usage=None):
     now = int(time.time())
+    usage = usage or {}
     connection.execute(
-        """
+        f"""
         INSERT INTO scoring_results (
             run_id, ticker, company_name, rank, market_cap, market_cap_value, price,
-            country, score, raw_response, error, created_at, model
+            country, score, raw_response, error, created_at, model, {", ".join(SUBAGENT_USAGE_COLUMNS)}
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {", ".join("?" * len(SUBAGENT_USAGE_COLUMNS))})
         ON CONFLICT(run_id, ticker) DO UPDATE SET
             company_name = excluded.company_name,
             rank = excluded.rank,
@@ -4427,7 +4442,8 @@ def save_result(connection, run_id, company, score, raw_response, error, model=N
             raw_response = excluded.raw_response,
             error = excluded.error,
             created_at = excluded.created_at,
-            model = excluded.model
+            model = excluded.model,
+            {", ".join(f"{column} = excluded.{column}" for column in SUBAGENT_USAGE_COLUMNS)}
         """,
         (
             run_id,
@@ -4443,6 +4459,7 @@ def save_result(connection, run_id, company, score, raw_response, error, model=N
             error,
             now,
             model,
+            *(usage.get(column) for column in SUBAGENT_USAGE_COLUMNS),
         ),
     )
 
@@ -4528,6 +4545,65 @@ def get_pending_run_companies(run_id):
     return {"run": run_dict, "pending": pending}
 
 
+def subagent_usage(item, ticker):
+    """Optional time and tokens a subagent reported: {column: whole number}. totalTokens defaults to
+    input + output when both are given."""
+    usage = {}
+    for field, column in SUBAGENT_USAGE_FIELDS.items():
+        value = item.get(field)
+        if value is None:
+            value = item.get(re.sub(r"([A-Z])", lambda m: "_" + m.group(1).lower(), field))  # duration_ms etc.
+        if value in (None, ""):
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            number = -1
+        if not math.isfinite(number) or number < 0:
+            raise ValueError(f"{field} for {ticker} must be a number of zero or more.")
+        usage[column] = int(round(number))
+    if "subagent_total_tokens" not in usage and {"subagent_prompt_tokens", "subagent_completion_tokens"} <= usage.keys():
+        usage["subagent_total_tokens"] = usage["subagent_prompt_tokens"] + usage["subagent_completion_tokens"]
+    return usage
+
+
+def apply_subagent_usage(payload):
+    """Subagent runs have no AI request log: fill each result's time and tokens, and the run's
+    averages, from what the subagents reported."""
+    results = payload["results"]
+    for result in results:
+        usage = {column: result.pop(column, None) for column in SUBAGENT_USAGE_COLUMNS}
+        if not payload["is_subagent"]:
+            continue
+        # Not reported stays blank rather than showing as zero.
+        result["duration_ms"] = usage["subagent_duration_ms"]
+        result["total_tokens"] = usage["subagent_total_tokens"]
+        result["prompt_tokens"] = usage["subagent_prompt_tokens"]
+        result["completion_tokens"] = result["response_tokens"] = usage["subagent_completion_tokens"]
+        result["reasoning_tokens"] = None
+    if not payload["is_subagent"]:
+        return
+    stats = payload["stats"]
+    scored = [result for result in results if result.get("score") is not None and not result.get("error")]
+
+    def average(key, rows):
+        values = [row[key] for row in rows if row.get(key)]
+        return (round(sum(values) / len(values), 1) if values else None), len(values)
+
+    stats["request_count"] = len(results)
+    stats["successful_request_count"] = len(scored)
+    stats["failed_request_count"] = len(results) - len(scored)
+    for key in ("total_tokens", "prompt_tokens", "completion_tokens", "response_tokens"):
+        stats[key] = sum(result.get(key) or 0 for result in results)
+    stats["average_total_tokens"], stats["average_token_sample_size"] = average("total_tokens", scored)
+    stats["average_prompt_tokens"], _ = average("prompt_tokens", scored)
+    stats["average_response_tokens"], _ = average("response_tokens", scored)
+    durations = [result["duration_ms"] for result in results if result.get("duration_ms")]
+    stats["total_latency_ms"] = sum(durations)
+    stats["average_attempt_ms"] = stats["average_latency_ms"] = round(sum(durations) / len(durations)) if durations else None
+    stats["attempt_timing_sample_size"] = len(durations)
+
+
 def record_subagent_results(run_id, items, default_model=None):
     if not isinstance(items, list) or not items:
         raise ValueError("At least one result item is required.")
@@ -4564,6 +4640,7 @@ def record_subagent_results(run_id, items, default_model=None):
                 raise ValueError(
                     f'Result for {ticker} needs "model": the model the subagent ran on (e.g. claude-sonnet-5-5).'
                 )
+            usage = subagent_usage(item, ticker)
             raw_response = item.get("rawResponse")
             if raw_response is None:
                 raw_response = item.get("raw_response")
@@ -4585,7 +4662,7 @@ def record_subagent_results(run_id, items, default_model=None):
                     score = None
                     error = str(exc)
 
-            save_result(connection, run_id, company, score, raw_response, error, model)
+            save_result(connection, run_id, company, score, raw_response, error, model, usage)
             connection.execute(
                 "DELETE FROM scoring_pending WHERE run_id = ? AND ticker = ?",
                 (run_id, company["ticker"]),

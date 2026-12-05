@@ -2161,9 +2161,14 @@ class SubagentRunTests(ServerTestCase):
         self.assertEqual(out1["run"]["completed_count"], 1)
 
         # Fill second stock: completes run automatically.
+        with self.assertRaisesRegex(ValueError, "totalTokens"):
+            server.record_subagent_results(
+                run_id, [{"ticker": second["ticker"], "score": 82, "totalTokens": -5}], "claude-opus-5-5"
+            )
         out2 = server.record_subagent_results(
             run_id,
-            [{"ticker": second["ticker"], "rawResponse": "Solid outlook.\n\nscore: 82", "model": "claude-opus-5-5"}],
+            [{"ticker": second["ticker"], "rawResponse": "Solid outlook.\n\nscore: 82", "model": "claude-opus-5-5",
+              "durationMs": 40000, "total_tokens": "30000", "inputTokens": 25000, "outputTokens": 5000}],
             "claude-sonnet-5-5",
         )
         self.assertEqual(out2["remaining"], 0)
@@ -2175,6 +2180,15 @@ class SubagentRunTests(ServerTestCase):
         )
         self.assertEqual(sorted(run["models_used"]), [("claude-opus-5-5", 1), ("claude-sonnet-5-5", 1)])
         self.assertEqual(server.get_result_detail(run_id, second["ticker"])["result"]["model"], "claude-opus-5-5")
+        # Reported time and tokens fill the result and the run averages; unreported stays blank.
+        by_ticker = {result["ticker"]: result for result in run["results"]}
+        self.assertEqual(by_ticker[second["ticker"]]["duration_ms"], 40000)
+        self.assertEqual(by_ticker[second["ticker"]]["total_tokens"], 30000)
+        self.assertEqual(by_ticker[second["ticker"]]["response_tokens"], 5000)
+        self.assertIsNone(by_ticker[first["ticker"]]["total_tokens"])
+        self.assertEqual(run["stats"]["average_total_tokens"], 30000)
+        self.assertEqual(run["stats"]["average_attempt_ms"], 40000)
+        self.assertEqual(run["stats"]["successful_request_count"], 2)
         self.assertEqual(out2["run"]["status"], "completed")
         self.assertEqual(out2["run"]["completed_count"], 2)
         self.assertIsNotNone(out2["run"]["finished_at"])
