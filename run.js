@@ -705,6 +705,10 @@ function renderRunStats(run) {
     minScore === null ? "--" : `${formatScore(minScore)}-${formatScore(maxScore)}`;
   statAverageScore.textContent = averageScore === null ? "--" : formatScore(averageScore);
   statMedianScore.textContent = medianScore === null ? "--" : formatScore(medianScore);
+  const uniqueScores = scoreStats.unique ?? new Set(scores).size;
+  document.querySelector("#statUniqueScores").textContent = scores.length || scoreStats.unique
+    ? `${formatNumber(uniqueScores)} of ${formatNumber(run.result_page?.counts?.ranking ?? scores.length)}`
+    : "--";
   const manualComparison = run.manual_comparison;
   const manualCorrelation = Number(manualComparison?.correlation);
   statManualCorrelation.textContent = Number.isFinite(manualCorrelation)

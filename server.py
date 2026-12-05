@@ -2990,6 +2990,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         "maximum": max(all_scores) if all_scores else None,
         "average": sum(all_scores) / len(all_scores) if all_scores else None,
         "median": median,
+        "unique": len(set(all_scores)),
         "size_score_correlation": correlation,
         "size_score_sample_size": correlation_sample_size,
     }
