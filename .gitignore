@@ -7,3 +7,4 @@ ai_requests.json
 provider_blocklist.json
 scoring_worker.log
 data/ui_prefs.json
+company_refresh.log

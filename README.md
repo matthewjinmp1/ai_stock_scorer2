@@ -146,7 +146,13 @@ Use `./count_lines.py --json` for machine-readable output.
 
 ## Refresh company data
 
-Fetch every company currently listed by CompaniesMarketCap:
+The server refreshes every company's market cap and price from CompaniesMarketCap once
+each weekday after 5 PM (after the US close), or as soon as it is running after that if
+the Mac was asleep. It checks every 30 minutes, retries a failed refresh after 3 hours,
+and logs to `company_refresh.log`. The Companies tab shows when the data was last
+refreshed. Each refresh is about 115 page requests, one every 1.5 seconds (3-4 minutes).
+
+To refresh by hand:
 
 ```bash
 ./fetch_companies_to_db.py --all
@@ -154,7 +160,10 @@ Fetch every company currently listed by CompaniesMarketCap:
 
 The command prints progress after each page and only updates `companies.db`
 after the complete scrape succeeds. A complete refresh also removes stale
-companies that are no longer present in the site's full listing.
+companies that are no longer present in the site's full listing, and rebuilds the
+All US Stocks list. It refuses to save a listing under 90% of the saved one (a scrape cut
+short would otherwise delete most companies); add `--force` if the listing really shrank.
+`--pause` sets the seconds between pages (default 1.5).
 
 ## Read-only IBKR cash
 

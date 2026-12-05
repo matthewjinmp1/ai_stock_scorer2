@@ -304,6 +304,19 @@ class AppPreferenceTests(ServerTestCase):
         self.assertEqual(order[order.index("error") + 1], "conclusion")
         self.assertEqual(sorted(order), sorted(allowed))
 
+    def test_company_refresh_is_due_after_each_weekday_close(self):
+        from datetime import datetime
+        # Tuesday after 5 PM -> Tuesday's close; Monday morning and the weekend -> Friday's close.
+        self.assertEqual(server.last_company_close(datetime(2026, 12, 8, 18, 30)), datetime(2026, 12, 8, 17, 0))
+        self.assertEqual(server.last_company_close(datetime(2026, 12, 7, 9, 0)), datetime(2026, 12, 4, 17, 0))
+        self.assertEqual(server.last_company_close(datetime(2026, 12, 6, 12, 0)), datetime(2026, 12, 4, 17, 0))
+        friday_close = datetime(2026, 12, 4, 17, 0).timestamp()
+        with mock.patch.object(server, "last_company_fetch_at", return_value=friday_close + 60):
+            self.assertFalse(server.company_refresh_due(datetime(2026, 12, 7, 9, 0)))
+            self.assertTrue(server.company_refresh_due(datetime(2026, 12, 7, 17, 5)))
+        with mock.patch.object(server, "last_company_fetch_at", return_value=None):
+            self.assertTrue(server.company_refresh_due())
+
     def test_response_conclusion_finds_the_section_in_common_formats(self):
         cases = {
             "Analysis.\n\n## Conclusion\nStrong moat.\n\nMore text.\n\nscore: 70": "Strong moat.\n\nMore text.",

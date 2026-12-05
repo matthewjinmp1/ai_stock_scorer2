@@ -858,7 +858,7 @@ def _parse_companies(page_html):
     return sorted(companies, key=lambda item: item["rank"])
 
 
-def fetch_top_market_cap_companies(limit=COMPANY_UNIVERSE_LIMIT, progress_callback=None):
+def fetch_top_market_cap_companies(limit=COMPANY_UNIVERSE_LIMIT, progress_callback=None, pause=0):
     companies_by_ticker = {}
     page_count = None if limit is None else (
         limit + COMPANIESMARKETCAP_PAGE_SIZE - 1
@@ -866,6 +866,8 @@ def fetch_top_market_cap_companies(limit=COMPANY_UNIVERSE_LIMIT, progress_callba
     page = 1
     previous_ranks = None
     while page_count is None or page <= page_count:
+        if page > 1 and pause:
+            time.sleep(pause)  # be gentle with CompaniesMarketCap
         last_error = None
         for attempt in range(1, 4):
             try:
@@ -908,6 +910,70 @@ def fetch_top_market_cap_companies(limit=COMPANY_UNIVERSE_LIMIT, progress_callba
     if limit is not None and len(companies) < limit:
         raise ValueError(f"Expected {limit} companies, parsed {len(companies)}")
     return companies
+
+
+# Daily company refresh: market caps and prices from CompaniesMarketCap, once each weekday
+# after the US close (or as soon as the Mac is awake after that), via fetch_companies_to_db.py.
+COMPANY_REFRESH_HOUR = 17
+COMPANY_REFRESH_CHECK_SECONDS = 1800
+COMPANY_REFRESH_RETRY_SECONDS = 3 * 3600
+COMPANY_REFRESH_LOG_PATH = ROOT / "company_refresh.log"
+_company_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+
+
+def last_company_close(now=None):
+    """The latest weekday 5 PM local time; company data older than this is due a refresh."""
+    from datetime import datetime, timedelta
+    now = now or datetime.now()
+    close = now.replace(hour=COMPANY_REFRESH_HOUR, minute=0, second=0, microsecond=0)
+    if now < close:
+        close -= timedelta(days=1)
+    while close.weekday() >= 5:
+        close -= timedelta(days=1)
+    return close
+
+
+def last_company_fetch_at():
+    try:
+        with db_connect() as connection:
+            row = connection.execute("SELECT MAX(fetched_at) FROM fetch_runs").fetchone()
+        return row[0]
+    except sqlite3.Error:
+        return None
+
+
+def company_refresh_due(now=None):
+    fetched = last_company_fetch_at()
+    return fetched is None or fetched < last_company_close(now).timestamp()
+
+
+def refresh_companies():
+    """Runs the full CompaniesMarketCap refresh (about 115 pages, paced). The script only writes
+    once every page is in, and refuses a listing much smaller than the saved one."""
+    _company_refresh.update(running=True, last_attempt=time.time())
+    try:
+        with open(COMPANY_REFRESH_LOG_PATH, "a") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} daily refresh\n")
+            log.flush()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "fetch_companies_to_db.py"), "--all"],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
+            )
+        _company_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see company_refresh.log"
+    except (OSError, subprocess.SubprocessError) as exc:
+        _company_refresh["error"] = str(exc)
+    finally:
+        _company_refresh["running"] = False
+
+
+def company_refresh_loop():
+    while True:
+        try:
+            if company_refresh_due() and time.time() - _company_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_companies()
+        except Exception as exc:  # keep the loop alive; the next check tries again
+            _company_refresh["error"] = str(exc)
+        time.sleep(COMPANY_REFRESH_CHECK_SECONDS)
 
 
 def get_companies(force=False):
@@ -4968,6 +5034,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(
                     {
                         "source": str(DB_PATH),
+                        "refreshedAt": last_company_fetch_at(),
+                        "refreshing": _company_refresh["running"],
+                        "refreshError": _company_refresh["error"],
                         "companies": companies,
                         **({"pagination": page_payload["pagination"]} if page_payload else {}),
                     }
@@ -5563,6 +5632,7 @@ def main():
     if invalidated:
         print(f"Marked {invalidated} token-limited scoring responses invalid.")
     mark_interrupted_runs()
+    threading.Thread(target=company_refresh_loop, daemon=True).start()
     port = 3001
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Serving AI Stock Scorer at http://localhost:{port}")

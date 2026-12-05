@@ -162,7 +162,7 @@ def sync_us_stock_list(connection, fetched_at, list_name="All US Stocks"):
     return {"list_id": list_id, "company_count": len(tickers)}
 
 
-def fetch_top_companies(limit):
+def fetch_top_companies(limit, pause):
     def show_progress(page, company_count, last_rank):
         print(
             f"Fetched page {page}: {company_count:,} unique companies "
@@ -170,7 +170,7 @@ def fetch_top_companies(limit):
             flush=True,
         )
 
-    return fetch_top_market_cap_companies(limit, progress_callback=show_progress)
+    return fetch_top_market_cap_companies(limit, progress_callback=show_progress, pause=pause)
 
 
 def main():
@@ -189,6 +189,17 @@ def main():
         action="store_true",
         help="Fetch every available CompaniesMarketCap page instead of stopping at --limit.",
     )
+    parser.add_argument(
+        "--pause",
+        type=float,
+        default=1.5,
+        help="Seconds to wait between pages, to be gentle with the site (default 1.5).",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="With --all, save even if the listing is much smaller than the saved one.",
+    )
     args = parser.parse_args()
 
     db_path = Path(args.db).expanduser().resolve()
@@ -197,12 +208,21 @@ def main():
     fetched_at = int(time.time())
     if args.limit < 1:
         parser.error("--limit must be at least 1")
-    companies = fetch_top_companies(None if args.all else args.limit)
+    companies = fetch_top_companies(None if args.all else args.limit, args.pause)
 
     with connect(db_path) as connection:
         create_schema(connection)
+        # A full refresh removes companies missing from the new listing, so a scrape cut short
+        # (site change, blocked pages) must not wipe most of the table.
+        saved = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+        if args.all and not args.force and saved and len(companies) < 0.9 * saved:
+            raise SystemExit(
+                f"Refusing to save: fetched {len(companies):,} companies, under 90% of the {saved:,} saved. "
+                "Run again with --force if the listing really shrank."
+            )
         pruned_count = upsert_companies(connection, companies, fetched_at, prune=args.all)
-        us_list = sync_us_stock_list(connection, fetched_at)
+        # Only a full listing knows every US company; a partial fetch would shrink the list.
+        us_list = sync_us_stock_list(connection, fetched_at) if args.all else None
 
     print(f"Stored {len(companies)} companies in {db_path}")
     if args.all:

@@ -58,6 +58,20 @@ let stockPickerPagination = { page: 0, page_size: 100, total: 0, total_pages: 1 
 let stockPickerLoading = false;
 let stockPickerRequestGeneration = 0;
 let companyPagination = { page: 1, page_size: 100, total: 0, total_pages: 1, offset: 0 };
+let companyRefresh = { at: null, running: false, error: null };
+
+// "3 hours ago", for when the company data was last refreshed.
+function timeAgo(timestamp) {
+  const seconds = Math.max(0, Date.now() / 1000 - timestamp);
+  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
+  for (const [unit, size] of units) {
+    if (seconds >= size) {
+      const count = Math.floor(seconds / size);
+      return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+    }
+  }
+  return "just now";
+}
 let companiesSearchTimer = null;
 let stockSearchTimer = null;
 let stockLists = [];
@@ -255,6 +269,9 @@ function renderCompanies() {
         companyPagination.offset + allCompanies.length,
         companyPagination.total
       ).toLocaleString()} of ${companyPagination.total.toLocaleString()} companies.`
+      + (companyRefresh.at ? ` Market caps refreshed ${timeAgo(companyRefresh.at)} (${formatDate(companyRefresh.at)}); updated each weekday after the close.` : "")
+      + (companyRefresh.running ? " Refreshing now…" : "")
+      + (companyRefresh.error ? ` Last refresh failed: ${companyRefresh.error}.` : "")
     : "No companies found.";
   updateCompaniesPagination({ page: companyPagination.page, totalPages: companyPagination.total_pages });
   companyTable.setSortState(companySort);
@@ -569,6 +586,7 @@ async function loadCompanies() {
   const payload = await fetchJson(`/api/companies?${query.toString()}`);
   allCompanies = payload.companies;
   companyPagination = payload.pagination;
+  companyRefresh = { at: payload.refreshedAt, running: payload.refreshing, error: payload.refreshError };
   companiesAvailable = companyPagination.universe_total;
   for (const company of allCompanies) companyCache.set(company.ticker, company);
   companyCountInput.max = String(companiesAvailable);
