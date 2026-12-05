@@ -503,6 +503,11 @@ button:hover {
   align-items: end;
 }
 
+/* label is display: grid, which would otherwise override the hidden attribute (subagent runs hide unused settings). */
+.run-options [hidden] {
+  display: none;
+}
+
 .run-options p {
   margin: 0 0 10px;
   color: var(--muted);
