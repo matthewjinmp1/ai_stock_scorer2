@@ -84,8 +84,11 @@ the defaults. Run `./run_us_confidence_scores.py --help` for all options.
 ## Subagent runs (scored by an AI assistant instead of OpenRouter)
 
 Choosing **AI Subagents (wait until told)** as the model in Set Run saves the run as
-`waiting` and sends nothing to OpenRouter. When the user asks an AI assistant to fill
-it in, the assistant does this against the running app on port 3001:
+`waiting` and sends nothing to OpenRouter. The user then asks an AI assistant to fill it
+in: Claude Code (subagents) or Google Antigravity (agents), or any assistant that can run
+`curl`. The steps are the same for each, against the running app on port 3001. Answer each
+stock in a fresh context (its own subagent or agent) where the tool allows, so earlier
+answers don't sway later ones; an assistant that can't do that may answer them in turn.
 
 1. **Find the run.** `curl -s localhost:3001/api/runs` lists runs, newest first; take the
    one the user named, or the newest with `"model": "subagents"` and `"status": "waiting"`.
@@ -102,13 +105,19 @@ it in, the assistant does this against the running app on port 3001:
      -d '{"model": "claude-sonnet-5-5", "results": [{"ticker": "AAPL", "score": 64, "durationMs": 48210, "totalTokens": 31877, "rawResponse": "<the subagent's full answer>"}]}'
    ```
 
-   - `model` is required: the exact model id the subagent ran on. Give it once for the batch
-     (as above) or per result; a per-result `model` wins. A result without one is rejected
-     with a 400 error, and nothing in that batch is saved.
-   - Send each subagent's time and tokens too: `durationMs` and `totalTokens`, plus
-     `inputTokens`/`outputTokens` if known. Claude Code reports `duration_ms` and
-     `total_tokens` in each subagent's usage when it finishes; copy those. They fill the
-     Time and Total Tokens columns and the run's average tokens and time cards.
+   - `model` is required: the exact model id the answer came from, as the tool names it
+     (a Claude id such as `claude-sonnet-5-5` in Claude Code, the Gemini or other model
+     picked in Antigravity). Give it once for the batch (as above) or per result; a
+     per-result `model` wins. A result without one is rejected with a 400 error, and
+     nothing in that batch is saved.
+   - Send each answer's time and tokens too: `durationMs` and `totalTokens`, plus
+     `inputTokens`/`outputTokens` if known. They fill the Time and Total Tokens columns and
+     the run's average tokens and time cards. Send only what was reported or measured,
+     never estimates:
+     - Claude Code reports `duration_ms` and `total_tokens` when each subagent finishes;
+       copy those.
+     - If the tool reports no usage (Antigravity may not), time each answer from handing
+       over the prompt to getting the reply, and leave the token fields out.
    - Several stocks can go in one `results` list. A single object without the list also
      works, with `model` inside it.
    - Leave out `score` and the last number in `rawResponse` is used.
