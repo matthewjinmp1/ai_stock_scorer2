@@ -959,6 +959,11 @@ button:disabled {
   color: #2e1065;
 }
 
+/* display: flex above would otherwise override the hidden attribute (shown only while waiting). */
+.subagent-banner[hidden] {
+  display: none;
+}
+
 .subagent-banner p {
   margin: 4px 0 0;
   font-size: 0.92rem;

@@ -110,7 +110,7 @@ async function loadResponse() {
 
   document.title = `${result.company_name} AI Response`;
   els.title.textContent = result.company_name;
-  els.subtitle.textContent = `${run.name || `Run #${run.id}`} • ${result.ticker}`;
+  els.subtitle.textContent = `${run.name || `Run #${run.id}`} • ${result.ticker}${result.model ? ` • ${result.model}` : ""}`;
   els.scoreValue.textContent = formatScore(result.score);
   els.tickerLabel.textContent = result.ticker;
   els.status.textContent = error ? "Request completed with an error." : "";

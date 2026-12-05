@@ -1083,6 +1083,13 @@ def ensure_scoring_schema():
             connection.execute("ALTER TABLE scoring_runs ADD COLUMN confidence_run_id INTEGER")
         if "manual_ranking_id" not in columns:
             connection.execute("ALTER TABLE scoring_runs ADD COLUMN manual_ranking_id INTEGER")
+        result_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(scoring_results)").fetchall()
+        }
+        if "model" not in result_columns:
+            # Which model produced a subagent result (OpenRouter results use the run's model).
+            connection.execute("ALTER TABLE scoring_results ADD COLUMN model TEXT")
         connection.execute(
             """
             UPDATE scoring_runs
@@ -2531,7 +2538,7 @@ def get_run(run_id, include_raw_response=True):
             SELECT scoring_results.ticker, company_name, scoring_results.rank,
                    scoring_results.market_cap, scoring_results.market_cap_value,
                    scoring_results.price, scoring_results.country,
-                   score{raw_response_column}, error, created_at
+                   score{raw_response_column}, error, created_at, scoring_results.model
             FROM scoring_results
             WHERE run_id = ?
             ORDER BY score IS NULL, score DESC, rank ASC
@@ -2571,6 +2578,12 @@ def get_run(run_id, include_raw_response=True):
         result["confidence_score"] = current_confidence_scores.get((result["ticker"] or "").upper())
         payload["results"].append(result)
     add_score_percentiles(payload["results"])
+    # Subagent runs: how many results each model produced ("" = not recorded).
+    used = {}
+    for result in payload["results"]:
+        if payload["is_subagent"]:
+            used[result.get("model") or ""] = used.get(result.get("model") or "", 0) + 1
+    payload["models_used"] = sorted(used.items(), key=lambda item: (-item[1], item[0]))
     payload["manual_comparison"] = manual_ranking_comparison(
         payload["results"], payload.get("manual_ranking_id")
     )
@@ -3541,7 +3554,7 @@ def get_result_detail(run_id, ticker):
         result = connection.execute(
             """
             SELECT ticker, company_name, rank, market_cap, market_cap_value, price, country,
-                   score, raw_response, error, created_at
+                   score, raw_response, error, created_at, model
             FROM scoring_results
             WHERE run_id = ? AND ticker = ?
             """,
@@ -4394,15 +4407,15 @@ def call_openrouter(
     return content
 
 
-def save_result(connection, run_id, company, score, raw_response, error):
+def save_result(connection, run_id, company, score, raw_response, error, model=None):
     now = int(time.time())
     connection.execute(
         """
         INSERT INTO scoring_results (
             run_id, ticker, company_name, rank, market_cap, market_cap_value, price,
-            country, score, raw_response, error, created_at
+            country, score, raw_response, error, created_at, model
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(run_id, ticker) DO UPDATE SET
             company_name = excluded.company_name,
             rank = excluded.rank,
@@ -4413,7 +4426,8 @@ def save_result(connection, run_id, company, score, raw_response, error):
             score = excluded.score,
             raw_response = excluded.raw_response,
             error = excluded.error,
-            created_at = excluded.created_at
+            created_at = excluded.created_at,
+            model = excluded.model
         """,
         (
             run_id,
@@ -4428,6 +4442,7 @@ def save_result(connection, run_id, company, score, raw_response, error):
             raw_response,
             error,
             now,
+            model,
         ),
     )
 
@@ -4513,7 +4528,7 @@ def get_pending_run_companies(run_id):
     return {"run": run_dict, "pending": pending}
 
 
-def record_subagent_results(run_id, items):
+def record_subagent_results(run_id, items, default_model=None):
     if not isinstance(items, list) or not items:
         raise ValueError("At least one result item is required.")
     with db_connect() as connection:
@@ -4544,6 +4559,11 @@ def record_subagent_results(run_id, items):
             company = by_ticker.get(ticker)
             if not company:
                 raise ValueError(f"Ticker {ticker or '(blank)'} is not part of run #{run_id}.")
+            model = str(item.get("model") or default_model or "").strip()
+            if not model:
+                raise ValueError(
+                    f'Result for {ticker} needs "model": the model the subagent ran on (e.g. claude-sonnet-5-5).'
+                )
             raw_response = item.get("rawResponse")
             if raw_response is None:
                 raw_response = item.get("raw_response")
@@ -4565,7 +4585,7 @@ def record_subagent_results(run_id, items):
                     score = None
                     error = str(exc)
 
-            save_result(connection, run_id, company, score, raw_response, error)
+            save_result(connection, run_id, company, score, raw_response, error, model)
             connection.execute(
                 "DELETE FROM scoring_pending WHERE run_id = ? AND ticker = ?",
                 (run_id, company["ticker"]),
@@ -5236,7 +5256,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 payload = self.read_json()
                 items = payload.get("results") if isinstance(payload.get("results"), list) else [payload]
-                outcome = record_subagent_results(int(results_submit_match.group(1)), items)
+                outcome = record_subagent_results(
+                    int(results_submit_match.group(1)), items, payload.get("model") if "results" in payload else None
+                )
                 if outcome is None:
                     self.send_json({"error": "Run not found"}, 404)
                     return

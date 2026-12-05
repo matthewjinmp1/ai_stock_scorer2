@@ -99,20 +99,26 @@ it in, the assistant does this against the running app on port 3001:
 
    ```bash
    curl -s -X POST localhost:3001/api/runs/<id>/results -H 'Content-Type: application/json' \
-     -d '{"results": [{"ticker": "AAPL", "score": 64, "rawResponse": "<the subagent's full answer>"}]}'
+     -d '{"model": "claude-sonnet-5-5", "results": [{"ticker": "AAPL", "score": 64, "rawResponse": "<the subagent's full answer>"}]}'
    ```
 
-   - Several stocks can go in one `results` list; a single object without the list also works.
+   - `model` is required: the exact model id the subagent ran on. Give it once for the batch
+     (as above) or per result; a per-result `model` wins. A result without one is rejected
+     with a 400 error, and nothing in that batch is saved.
+   - Several stocks can go in one `results` list. A single object without the list also
+     works, with `model` inside it.
    - Leave out `score` and the last number in `rawResponse` is used.
-   - Send `{"ticker": "AAPL", "error": "why"}` for a stock that couldn't be scored.
+   - Send `{"ticker": "AAPL", "model": "...", "error": "why"}` for a stock that couldn't be scored.
    - A ticker that isn't in the run is rejected with a 400 error.
    - The reply is the whole run. Read `saved` and `remaining` from it and ignore the rest.
 4. **Done when nothing is pending.** Each save takes the stock off the pending list. When
    the last one is saved, the run turns `completed` and shows in Runs like any other.
    To resume after an interruption, repeat step 2: it lists only the stocks still unscored.
 
-Token, cost and timing columns stay at zero for these runs. Reasoning, token limit,
-low cost mode and the response cache are hidden in the form because nothing uses them.
+Token, cost and timing columns stay at zero for these runs. Each result keeps the model
+that produced it, shown on the run's Model card and on each stock's Details page.
+Reasoning, token limit, low cost mode and the response cache are hidden in the form
+because nothing uses them.
 
 ## Count lines of code
 

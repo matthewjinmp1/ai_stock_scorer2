@@ -664,7 +664,16 @@ function renderRunStats(run) {
       : (sortedScores[middleScoreIndex - 1] + sortedScores[middleScoreIndex]) / 2
     : null);
 
-  statModel.innerHTML = `
+  // Subagent runs: which models actually answered; the OpenRouter settings below don't apply to them.
+  if (run.is_subagent) {
+    const used = run.models_used || [];
+    statModel.innerHTML = `
+    <span class="model-label">${escapeHtml(model.label || run.model)}</span>
+    ${used.length
+      ? used.map(([name, count]) => `<span class="model-id">${name ? escapeHtml(name) : "model not recorded"}: ${escapeHtml(formatNumber(count))} ${count === 1 ? "stock" : "stocks"}</span>`).join("")
+      : `<span class="model-id">no stocks scored yet</span>`}
+  `;
+  } else statModel.innerHTML = `
     <span class="model-label">${escapeHtml(model.label || run.model)}</span>
     <span class="model-id">${escapeHtml(model.id || run.model)}</span>
     <span class="model-id">knowledge cutoff: ${escapeHtml(model.knowledge_cutoff || "Not provided")}</span>

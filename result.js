@@ -143,7 +143,7 @@ async function loadDetail() {
   const responseTokenCount = Math.max(0, completionTokenCount - reasoningTokenCount);
 
   els.title.textContent = result.company_name;
-  els.subtitle.textContent = `${run.name || `Run #${run.id}`} • ${result.ticker} • ${run.model}`;
+  els.subtitle.textContent = `${run.name || `Run #${run.id}`} • ${result.ticker} • ${result.model || run.model}`;
   els.scoreValue.textContent = formatNumber(result.score);
   els.tickerLabel.textContent = result.ticker;
   els.status.textContent = error ? "Request completed with an error." : "Request completed successfully.";

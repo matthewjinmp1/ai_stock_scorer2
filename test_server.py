@@ -2142,10 +2142,18 @@ class SubagentRunTests(ServerTestCase):
         self.assertIn(first["name"], first["renderedPrompt"])
         self.assertIn(first["ticker"], first["renderedPrompt"])
 
+        # A result must say which model produced it; nothing is saved without one.
+        with self.assertRaisesRegex(ValueError, 'needs "model"'):
+            server.record_subagent_results(
+                run_id, [{"ticker": first["ticker"], "rawResponse": "score: 76"}]
+            )
+        self.assertEqual(len(server.get_pending_run_companies(run_id)["pending"]), 2)
+
         # Fill first stock: parses "score: 76", stays waiting with 1 remaining.
         out1 = server.record_subagent_results(
             run_id,
             [{"ticker": first["ticker"], "rawResponse": "Strong moat.\n\nscore: 76"}],
+            "claude-sonnet-5-5",
         )
         self.assertEqual(out1["saved"], 1)
         self.assertEqual(out1["remaining"], 1)
@@ -2155,9 +2163,18 @@ class SubagentRunTests(ServerTestCase):
         # Fill second stock: completes run automatically.
         out2 = server.record_subagent_results(
             run_id,
-            [{"ticker": second["ticker"], "rawResponse": "Solid outlook.\n\nscore: 82"}],
+            [{"ticker": second["ticker"], "rawResponse": "Solid outlook.\n\nscore: 82", "model": "claude-opus-5-5"}],
+            "claude-sonnet-5-5",
         )
         self.assertEqual(out2["remaining"], 0)
+        # The per-result model wins over the batch one; the run tallies both.
+        run = server.get_run(run_id)
+        self.assertEqual(
+            {result["ticker"]: result["model"] for result in run["results"]},
+            {first["ticker"]: "claude-sonnet-5-5", second["ticker"]: "claude-opus-5-5"},
+        )
+        self.assertEqual(sorted(run["models_used"]), [("claude-opus-5-5", 1), ("claude-sonnet-5-5", 1)])
+        self.assertEqual(server.get_result_detail(run_id, second["ticker"])["result"]["model"], "claude-opus-5-5")
         self.assertEqual(out2["run"]["status"], "completed")
         self.assertEqual(out2["run"]["completed_count"], 2)
         self.assertIsNotNone(out2["run"]["finished_at"])
@@ -2174,7 +2191,7 @@ class SubagentRunTests(ServerTestCase):
             first = server.get_pending_run_companies(run_id)["pending"][0]
             server.record_subagent_results(
                 run_id,
-                [{"ticker": first["ticker"], "error": "temporary issue"}],
+                [{"ticker": first["ticker"], "error": "temporary issue", "model": "claude-haiku-5-5"}],
             )
             self.assertEqual(server.get_run(run_id)["failed_count"], 1)
             self.assertEqual(server.get_run(run_id)["status"], "completed")
