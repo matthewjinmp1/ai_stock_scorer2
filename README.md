@@ -81,6 +81,39 @@ Reconnect to an existing run:
 Use `--workers`, `--max-tokens`, `--name`, `--yes`, or `--no-wait` to override
 the defaults. Run `./run_us_confidence_scores.py --help` for all options.
 
+## Subagent runs (scored by an AI assistant instead of OpenRouter)
+
+Choosing **AI Subagents (wait until told)** as the model in Set Run saves the run as
+`waiting` and sends nothing to OpenRouter. When the user asks an AI assistant to fill
+it in, the assistant does this against the running app on port 3001:
+
+1. **Find the run.** `curl -s localhost:3001/api/runs` lists runs, newest first; take the
+   one the user named, or the newest with `"model": "subagents"` and `"status": "waiting"`.
+2. **Get the prompts.** `curl -s localhost:3001/api/runs/<id>/pending` returns `run`
+   (name, prompt) and `pending`: one entry per stock not yet scored, each with `ticker`,
+   `name`, `position` and `renderedPrompt`. The rendered prompt already has the company
+   filled in (the run's `COMPANY`/`TICKER` keywords replaced), so give each subagent exactly
+   that text and nothing else.
+3. **Save each answer as soon as it comes back**, not all at the end, so an interruption
+   loses nothing:
+
+   ```bash
+   curl -s -X POST localhost:3001/api/runs/<id>/results -H 'Content-Type: application/json' \
+     -d '{"results": [{"ticker": "AAPL", "score": 64, "rawResponse": "<the subagent's full answer>"}]}'
+   ```
+
+   - Several stocks can go in one `results` list; a single object without the list also works.
+   - Leave out `score` and the last number in `rawResponse` is used.
+   - Send `{"ticker": "AAPL", "error": "why"}` for a stock that couldn't be scored.
+   - A ticker that isn't in the run is rejected with a 400 error.
+   - The reply is the whole run. Read `saved` and `remaining` from it and ignore the rest.
+4. **Done when nothing is pending.** Each save takes the stock off the pending list. When
+   the last one is saved, the run turns `completed` and shows in Runs like any other.
+   To resume after an interruption, repeat step 2: it lists only the stocks still unscored.
+
+Token, cost and timing columns stay at zero for these runs. Reasoning, token limit,
+low cost mode and the response cache are hidden in the form because nothing uses them.
+
 ## Count lines of code
 
 Count source lines by module and language:
