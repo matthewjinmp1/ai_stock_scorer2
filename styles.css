@@ -928,6 +928,31 @@ button:disabled {
   background: #e0f2fe;
 }
 
+.pill.wait {
+  color: #5b21b6;
+  background: #ede9fe;
+}
+
+.subagent-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border: 1px solid #c4b5fd;
+  border-radius: 12px;
+  background: #f5f3ff;
+  color: #2e1065;
+}
+
+.subagent-banner p {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  color: #4c1d95;
+}
+
 .error-cell {
   max-width: 360px;
   color: var(--loss);

@@ -12,6 +12,7 @@ const lowCostModeInput = document.querySelector("#lowCostModeInput");
 const responseCacheInput = document.querySelector("#responseCacheInput");
 const confidenceFilterHelp = document.querySelector("#confidenceFilterHelp");
 const companyCountHelp = document.querySelector("#companyCountHelp");
+const subagentModeHelp = document.querySelector("#subagentModeHelp");
 const listEditorSelect = document.querySelector("#listEditorSelect");
 const listNameInput = document.querySelector("#listNameInput");
 const stockSearchInput = document.querySelector("#stockSearchInput");
@@ -458,6 +459,7 @@ function statusClass(status) {
   if (status === "completed") return "pill good";
   if (status === "failed") return "pill bad";
   if (status === "running") return "pill live";
+  if (status === "waiting") return "pill wait";
   return "pill";
 }
 
@@ -644,6 +646,20 @@ async function loadModels() {
   maxTokensInput.value = String(payload.default_max_tokens || 200);
 }
 
+function isSubagentModel(modelId = modelSelect.value) {
+  const model = availableModels.find((option) => option.id === modelId);
+  return Boolean(model?.subagent || modelId === "subagents");
+}
+
+function updateSubagentFormState() {
+  const subagent = isSubagentModel();
+  if (subagentModeHelp) subagentModeHelp.hidden = !subagent;
+  maxTokensInput.closest("label").hidden = subagent;
+  lowCostModeInput.closest("label").hidden = subagent;
+  responseCacheInput.closest("label").hidden = subagent;
+  runButton.textContent = subagent ? "Create subagent run" : "Run score";
+}
+
 function renderReasoningModes(preferredMode = null) {
   const model = availableModels.find((option) => option.id === modelSelect.value);
   const modes = model?.reasoning_modes || [];
@@ -659,6 +675,7 @@ function renderReasoningModes(preferredMode = null) {
     ? preferredMode
     : (model?.default_reasoning_mode || modes[0]?.id || "");
   reasoningSelect.disabled = modes.length <= 1;
+  updateSubagentFormState();
 }
 
 async function loadStockLists(preferredUniverseValue = universeSelect.value) {
@@ -1037,21 +1054,26 @@ async function createRun() {
     if (!previewResponse.ok) throw new Error(previewPayload.error || "Could not preview run");
     const preview = previewPayload.preview;
     if (!preview.eligible_count) throw new Error("No selected stocks meet the minimum confidence score.");
-    statusEl.textContent = "Estimating run cost...";
-    const confirmed = await confirmCostEstimate({
-      model,
-      reasoningMode,
-      companyCount: preview.eligible_count,
-      actionLabel: preview.excluded_count
-        ? `Start this scoring run${lowCostMode ? " in low cost mode" : ""}? ${preview.excluded_count} stocks will be excluded by the confidence filter.`
-        : `Start this scoring run${lowCostMode ? " in low cost mode" : ""}?`,
-    });
-    if (!confirmed) {
-      statusEl.textContent = "Run canceled before any AI requests were sent.";
-      return;
+    const subagent = isSubagentModel(model);
+    if (!subagent) {
+      statusEl.textContent = "Estimating run cost...";
+      const confirmed = await confirmCostEstimate({
+        model,
+        reasoningMode,
+        companyCount: preview.eligible_count,
+        actionLabel: preview.excluded_count
+          ? `Start this scoring run${lowCostMode ? " in low cost mode" : ""}? ${preview.excluded_count} stocks will be excluded by the confidence filter.`
+          : `Start this scoring run${lowCostMode ? " in low cost mode" : ""}?`,
+      });
+      if (!confirmed) {
+        statusEl.textContent = "Run canceled before any AI requests were sent.";
+        return;
+      }
     }
 
-    statusEl.textContent = `Creating scoring run for ${preview.eligible_count} eligible stocks...`;
+    statusEl.textContent = subagent
+      ? `Saving subagent run for ${preview.eligible_count} stocks...`
+      : `Creating scoring run for ${preview.eligible_count} eligible stocks...`;
     const response = await fetch("/api/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1076,7 +1098,9 @@ async function createRun() {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Could not create run");
 
-    statusEl.textContent = `Run #${payload.runId} started. Opening ranking...`;
+    statusEl.textContent = subagent
+      ? `Run #${payload.runId} created (waiting for subagents). Opening run...`
+      : `Run #${payload.runId} started. Opening ranking...`;
     window.location.href = payload.url;
   } catch (error) {
     statusEl.textContent = error.message;

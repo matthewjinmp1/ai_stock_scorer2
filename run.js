@@ -8,6 +8,9 @@ const extendButton = document.querySelector("#extendButton");
 const buildPortfolioButton = document.querySelector("#buildPortfolioButton");
 const redriveFailedButton = document.querySelector("#redriveFailedButton");
 const deleteButton = document.querySelector("#deleteButton");
+const subagentBanner = document.querySelector("#subagentBanner");
+const subagentBannerText = document.querySelector("#subagentBannerText");
+const copySubagentCommandButton = document.querySelector("#copySubagentCommandButton");
 const runEditor = document.querySelector("#runEditor");
 const runEditorName = document.querySelector("#runEditorName");
 const runEditorPrompt = document.querySelector("#runEditorPrompt");
@@ -1249,16 +1252,18 @@ async function extendCurrentRun() {
   extendButton.disabled = true;
   try {
     const additionalCount = companyCount - Number(currentRun.company_count || 0);
-    statusEl.textContent = "Estimating extension cost...";
-    const confirmed = await confirmCostEstimate({
-      model: currentRun.model,
-      reasoningMode: currentRun.reasoning_mode,
-      companyCount: additionalCount,
-      actionLabel: `Extend this run by ${additionalCount} stocks?`,
-    });
-    if (!confirmed) {
-      statusEl.textContent = "Extension canceled before any AI requests were sent.";
-      return;
+    if (!currentRun.is_subagent) {
+      statusEl.textContent = "Estimating extension cost...";
+      const confirmed = await confirmCostEstimate({
+        model: currentRun.model,
+        reasoningMode: currentRun.reasoning_mode,
+        companyCount: additionalCount,
+        actionLabel: `Extend this run by ${additionalCount} stocks?`,
+      });
+      if (!confirmed) {
+        statusEl.textContent = "Extension canceled before any AI requests were sent.";
+        return;
+      }
     }
 
     statusEl.textContent = `Extending to ${companyCount} stocks...`;
@@ -1280,7 +1285,7 @@ async function extendCurrentRun() {
 
 function queuedProgress(progress) {
   if (progress?.phase === "queued") return { status: `Waiting to retry · ${escapeHtml(progress.last_error || "")}`, connection: "—", response: "—", activity: "—" };
-  if (!progress) return { status: "Waiting / awaiting worker update", connection: "—", response: "—", activity: "—" };
+  if (!progress) return { status: currentRun?.is_subagent ? "Waiting for subagent" : "Waiting / awaiting worker update", connection: "—", response: "—", activity: "—" };
   const now = Date.now() / 1000;
   const duration = (seconds) => {
     const value = Math.max(0, Math.floor(seconds));
@@ -1329,19 +1334,23 @@ async function redriveFailedStocks() {
 
   redriveFailedButton.disabled = true;
   try {
-    statusEl.textContent = "Estimating redrive cost...";
-    const confirmed = await confirmCostEstimate({
-      model: currentRun.model,
-      reasoningMode: currentRun.reasoning_mode,
-      companyCount: failedCount,
-      actionLabel: `Redrive all ${failedCount} failed stock${failedCount === 1 ? "" : "s"}?`,
-    });
-    if (!confirmed) {
-      statusEl.textContent = "Redrive canceled before any AI requests were sent.";
-      return;
+    if (!currentRun.is_subagent) {
+      statusEl.textContent = "Estimating redrive cost...";
+      const confirmed = await confirmCostEstimate({
+        model: currentRun.model,
+        reasoningMode: currentRun.reasoning_mode,
+        companyCount: failedCount,
+        actionLabel: `Redrive all ${failedCount} failed stock${failedCount === 1 ? "" : "s"}?`,
+      });
+      if (!confirmed) {
+        statusEl.textContent = "Redrive canceled before any AI requests were sent.";
+        return;
+      }
     }
 
-    statusEl.textContent = `Redriving ${failedCount} failed stock${failedCount === 1 ? "" : "s"}...`;
+    statusEl.textContent = currentRun.is_subagent
+      ? `Re-queueing ${failedCount} failed stock${failedCount === 1 ? "" : "s"} for subagents...`
+      : `Redriving ${failedCount} failed stock${failedCount === 1 ? "" : "s"}...`;
     const response = await fetch(`/api/runs/${currentRun.id}/redrive-failed`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1365,19 +1374,21 @@ async function redriveFailedStock(ticker, button) {
 
   button.disabled = true;
   try {
-    statusEl.textContent = `Estimating redrive cost for ${ticker}...`;
-    const confirmed = await confirmCostEstimate({
-      model: currentRun.model,
-      reasoningMode: currentRun.reasoning_mode,
-      companyCount: 1,
-      actionLabel: `Redrive ${ticker}?`,
-    });
-    if (!confirmed) {
-      statusEl.textContent = "Redrive canceled before any AI requests were sent.";
-      return;
+    if (!currentRun.is_subagent) {
+      statusEl.textContent = `Estimating redrive cost for ${ticker}...`;
+      const confirmed = await confirmCostEstimate({
+        model: currentRun.model,
+        reasoningMode: currentRun.reasoning_mode,
+        companyCount: 1,
+        actionLabel: `Redrive ${ticker}?`,
+      });
+      if (!confirmed) {
+        statusEl.textContent = "Redrive canceled before any AI requests were sent.";
+        return;
+      }
     }
 
-    statusEl.textContent = `Redriving ${ticker}...`;
+    statusEl.textContent = currentRun.is_subagent ? `Re-queueing ${ticker} for subagents...` : `Redriving ${ticker}...`;
     const response = await fetch(
       `/api/runs/${currentRun.id}/results/${encodeURIComponent(ticker)}/redrive`,
       {
@@ -1424,6 +1435,14 @@ function renderRun(run) {
   renderRunStats(run);
   updateMatchedScore(run);
   updateResultViewTabs(run);
+  const showSubagentBanner = Boolean(run.is_subagent && run.status === "waiting");
+  if (subagentBanner) {
+    subagentBanner.hidden = !showSubagentBanner;
+    if (showSubagentBanner) {
+      const remaining = Math.max(0, Number(run.company_count || 0) - ((page.counts?.ranking || 0) + (page.counts?.failed || 0)));
+      subagentBannerText.textContent = `${remaining.toLocaleString()} of ${Number(run.company_count || 0).toLocaleString()} stocks left to score. Nothing runs until you tell your AI assistant: "fill in stock scorer run #${run.id}".`;
+    }
+  }
   stopButton.disabled = !canStop(run);
   stopButton.textContent = run.status === "stop_requested" ? "Stopping..." : "Stop";
   editRunButton.disabled = false;
@@ -1454,7 +1473,9 @@ function renderRun(run) {
       ? activeResultView === "failed"
         ? "No failed responses in this run."
         : "No scores match this filter."
-      : "Waiting for scores...";
+      : run.is_subagent && run.status === "waiting"
+        ? "Waiting for subagents to fill in scores..."
+        : "Waiting for scores...";
     renderEmptyResults(emptyMessage);
     filterStatus.textContent = `${scoreFilterLabel()} ${page.total.toLocaleString()} rows match.`;
     updateScoreStepperButtons();
@@ -1523,6 +1544,8 @@ async function loadCurrentRun() {
 
   if (payload.run.status === "queued" || payload.run.status === "running" || payload.run.status === "stop_requested") {
     pollTimer = window.setTimeout(loadCurrentRun, 2500);
+  } else if (payload.run.status === "waiting" && payload.run.is_subagent) {
+    pollTimer = window.setTimeout(loadCurrentRun, 4000);
   }
 }
 
@@ -1563,6 +1586,16 @@ async function stopCurrentRun() {
 }
 
 stopButton.addEventListener("click", stopCurrentRun);
+copySubagentCommandButton?.addEventListener("click", async () => {
+  if (!currentRun) return;
+  const text = `Fill in stock scorer run #${currentRun.id} with subagents`;
+  try {
+    await navigator.clipboard.writeText(text);
+    statusEl.textContent = `Copied: "${text}"`;
+  } catch {
+    statusEl.textContent = `Tell your AI assistant: "${text}"`;
+  }
+});
 manualComparisonSelect.addEventListener("change", saveManualComparison);
 editRunButton.addEventListener("click", showRunEditor);
 copyRunButton.addEventListener("click", copyCurrentRun);

@@ -2063,3 +2063,87 @@ class FreshBasketPriceTests(unittest.TestCase):
         with mock.patch.object(server, "_fetch_html", return_value="html"), mock.patch.object(server, "_parse_companies", return_value=[{"ticker": "BBB", "country": "USA", "price": "$12"}]):
             with self.assertRaisesRegex(ValueError, "AAA"):
                 server.fetch_ibkr_prices(["AAA"])
+
+
+class SubagentRunTests(ServerTestCase):
+    def test_subagent_run_waits_without_starting_worker_or_needing_openrouter_key(self):
+        os.environ.pop("OPENROUTER_KEY", None)
+        with mock.patch.object(server, "start_scoring_worker_process") as start_worker:
+            run_id = server.create_scoring_run(
+                "Long-term subagent run",
+                "Score COMPANY from 0 to 100. End with score: xx",
+                "subagents",
+                company_count=2,
+                reasoning_mode="high",
+            )
+            self.assertEqual(start_worker.call_count, 0)
+
+        run = server.get_run(run_id)
+        self.assertEqual(run["status"], "waiting")
+        self.assertTrue(run["is_subagent"])
+        self.assertEqual(run["queue_count"], 2)
+
+        # Server restart / stale-run cleanup must never mark a waiting subagent run as stopped.
+        server.mark_interrupted_runs()
+        self.assertEqual(server.get_run(run_id)["status"], "waiting")
+
+        # Queued view shows all waiting stocks, and /pending includes renderedPrompt.
+        queued_page = server.paginated_run(run_id, view="queued")
+        self.assertEqual(queued_page["result_page"]["counts"]["queued"], 2)
+        pending = server.get_pending_run_companies(run_id)
+        self.assertEqual(len(pending["pending"]), 2)
+        first = pending["pending"][0]
+        second = pending["pending"][1]
+        self.assertIn(first["name"], first["renderedPrompt"])
+        self.assertIn(first["ticker"], first["renderedPrompt"])
+
+        # Fill first stock: parses "score: 76", stays waiting with 1 remaining.
+        out1 = server.record_subagent_results(
+            run_id,
+            [{"ticker": first["ticker"], "rawResponse": "Strong moat.\n\nscore: 76"}],
+        )
+        self.assertEqual(out1["saved"], 1)
+        self.assertEqual(out1["remaining"], 1)
+        self.assertEqual(out1["run"]["status"], "waiting")
+        self.assertEqual(out1["run"]["completed_count"], 1)
+
+        # Fill second stock: completes run automatically.
+        out2 = server.record_subagent_results(
+            run_id,
+            [{"ticker": second["ticker"], "rawResponse": "Solid outlook.\n\nscore: 82"}],
+        )
+        self.assertEqual(out2["remaining"], 0)
+        self.assertEqual(out2["run"]["status"], "completed")
+        self.assertEqual(out2["run"]["completed_count"], 2)
+        self.assertIsNotNone(out2["run"]["finished_at"])
+
+    def test_subagent_run_extend_and_redrive_do_not_spawn_worker(self):
+        with mock.patch.object(server, "start_scoring_worker_process") as start_worker:
+            run_id = server.create_scoring_run(
+                "Subagent extend test",
+                "Evaluate COMPANY and output score: xx",
+                "subagents",
+                company_count=1,
+                reasoning_mode="high",
+            )
+            first = server.get_pending_run_companies(run_id)["pending"][0]
+            server.record_subagent_results(
+                run_id,
+                [{"ticker": first["ticker"], "error": "temporary issue"}],
+            )
+            self.assertEqual(server.get_run(run_id)["failed_count"], 1)
+            self.assertEqual(server.get_run(run_id)["status"], "completed")
+
+            # Redrive failed puts it back in waiting without spawning OpenRouter worker.
+            redriven = server.redrive_failed_scoring_run(run_id)
+            self.assertEqual(redriven["status"], "waiting")
+            self.assertEqual(redriven["failed_count"], 0)
+            self.assertEqual(len(server.get_pending_run_companies(run_id)["pending"]), 1)
+
+            # Extend adds more stocks in waiting state without spawning worker.
+            extended = server.extend_scoring_run(run_id, 2)
+            self.assertEqual(extended["status"], "waiting")
+            self.assertEqual(extended["company_count"], 2)
+            self.assertEqual(len(server.get_pending_run_companies(run_id)["pending"]), 2)
+            self.assertEqual(start_worker.call_count, 0)
+

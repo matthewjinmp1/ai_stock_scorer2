@@ -56,7 +56,19 @@ PROVIDER_SLUGS = {
     "GMICloud": "gmicloud",
     "SiliconFlow": "siliconflow",
 }
+SUBAGENT_MODEL_ID = "subagents"
 MODEL_OPTIONS = [
+    {
+        "id": SUBAGENT_MODEL_ID,
+        "label": "AI Subagents (wait until told)",
+        "subagent": True,
+        "reasoning": {
+            "mandatory": False,
+            "default_enabled": True,
+            "supported_efforts": ["max", "xhigh", "high", "medium", "low", "none"],
+            "default_effort": "high",
+        },
+    },
     {
         "id": "deepseek/deepseek-v4-flash-0731",
         "label": "DeepSeek V4 Flash 0731",
@@ -161,7 +173,9 @@ REASONING_EFFORT_LABELS = {
     "xhigh": "XHigh reasoning",
     "max": "Max reasoning",
 }
-DEFAULT_OPENROUTER_MODEL = MODEL_OPTIONS[0]["id"]
+DEFAULT_OPENROUTER_MODEL = next(
+    option["id"] for option in MODEL_OPTIONS if not option.get("subagent")
+)
 DEFAULT_SCORING_COMPANY_COUNT = 10
 DEFAULT_SCORING_CONCURRENCY = 20
 OPENROUTER_MAX_TOKENS = int(os.environ.get("OPENROUTER_MAX_TOKENS", "200"))
@@ -315,6 +329,10 @@ def default_reasoning_mode(model=None):
     if capability.get("mandatory") or capability.get("default_enabled"):
         return capability.get("default_effort") or "default"
     return "none"
+
+
+def is_subagent_model(model):
+    return str(model or "").strip() == SUBAGENT_MODEL_ID
 
 
 def normalize_model(model):
@@ -572,10 +590,12 @@ def openrouter_knowledge_cutoff(model):
 def model_details(model, reasoning_mode=None):
     config = model_config(model)
     reasoning = reasoning_config(reasoning_mode, config["id"], allow_fallback=True)
+    subagent = is_subagent_model(config["id"])
     return {
         "id": config["id"],
         "label": config["label"],
-        "knowledge_cutoff": openrouter_knowledge_cutoff(config["id"]),
+        "subagent": subagent,
+        "knowledge_cutoff": None if subagent else openrouter_knowledge_cutoff(config["id"]),
         "reasoning_mode": reasoning["id"],
         "reasoning_label": reasoning["label"],
         "reasoning": reasoning["reasoning"],
@@ -2161,12 +2181,13 @@ def create_scoring_run(
     low_cost_mode=False,
     response_cache_enabled=True,
 ):
-    if not os.environ.get("OPENROUTER_KEY"):
+    model = normalize_model(model)
+    subagent_run = is_subagent_model(model)
+    if not subagent_run and not os.environ.get("OPENROUTER_KEY"):
         raise RuntimeError("OPENROUTER_KEY is not set")
 
     name = normalize_run_name(name)
     prompt = normalize_scoring_prompt(prompt)
-    model = normalize_model(model)
     reasoning_mode = normalize_reasoning_mode(reasoning_mode, model)
     max_tokens = normalize_max_tokens(max_tokens)
     low_cost_mode = normalize_low_cost_mode(low_cost_mode)
@@ -2233,7 +2254,7 @@ def create_scoring_run(
                 run_type,
                 minimum_confidence_score,
                 confidence_run_id,
-                "queued",
+                "waiting" if subagent_run else "queued",
                 len(companies),
                 len(companies),
                 now,
@@ -2244,7 +2265,8 @@ def create_scoring_run(
         snapshot_run_companies(connection, run_id, companies)
         connection.commit()
 
-    start_scoring_worker_process(run_id)
+    if not subagent_run:
+        start_scoring_worker_process(run_id)
     return run_id
 
 
@@ -2282,7 +2304,7 @@ def extend_scoring_run(run_id, company_count):
     with db_connect() as connection:
         run = connection.execute(
             """
-            SELECT id, status, company_count, stock_list_id,
+            SELECT id, model, status, company_count, stock_list_id,
                    minimum_confidence_score, confidence_run_id
             FROM scoring_runs
             WHERE id = ? AND deleted_at IS NULL
@@ -2291,6 +2313,7 @@ def extend_scoring_run(run_id, company_count):
         ).fetchone()
         if not run:
             return None
+        subagent_run = is_subagent_model(run["model"])
         if run["status"] in ("queued", "running", "stop_requested"):
             raise ValueError("Wait for the current run to finish before extending it.")
         if target_count <= run["company_count"]:
@@ -2306,6 +2329,24 @@ def extend_scoring_run(run_id, company_count):
             raise ValueError(
                 f"Company count cannot exceed {len(extension_companies)} for this run's stock universe."
             )
+
+        if subagent_run:
+            existing_results = connection.execute(
+                "SELECT COUNT(*) FROM scoring_results WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()[0]
+            connection.execute(
+                """
+                UPDATE scoring_runs
+                SET company_count = ?, queue_count = ?, status = 'waiting',
+                    finished_at = NULL, error = NULL
+                WHERE id = ?
+                """,
+                (target_count, max(target_count - existing_results, 0), run_id),
+            )
+            snapshot_run_companies(connection, run_id, extension_companies[:target_count])
+            connection.commit()
+            return get_run(run_id)
 
         connection.execute(
             """
@@ -2363,7 +2404,7 @@ def redrive_failed_scoring_run(run_id, requested_tickers=None):
         connection.execute("BEGIN IMMEDIATE")
         run = connection.execute(
             """
-            SELECT id, status
+            SELECT id, model, status, company_count
             FROM scoring_runs
             WHERE id = ? AND deleted_at IS NULL
             """,
@@ -2373,6 +2414,7 @@ def redrive_failed_scoring_run(run_id, requested_tickers=None):
             return None
         if run["status"] == "stop_requested":
             raise ValueError("Wait for the current run to finish before redriving failed stocks.")
+        subagent_run = is_subagent_model(run["model"])
         active = run["status"] in ("queued", "running")
         failed_tickers = [row["ticker"] for row in connection.execute(
             """SELECT ticker FROM scoring_results
@@ -2396,6 +2438,34 @@ def redrive_failed_scoring_run(run_id, requested_tickers=None):
             ]
             if not requested or len(target_tickers) != len(requested):
                 raise ValueError("Only currently failed stocks can be redriven.")
+
+        if subagent_run:
+            connection.executemany(
+                "DELETE FROM scoring_results WHERE run_id = ? AND ticker = ?",
+                [(run_id, ticker) for ticker in target_tickers],
+            )
+            connection.executemany(
+                "DELETE FROM scoring_progress WHERE run_id = ? AND ticker = ?",
+                [(run_id, ticker) for ticker in target_tickers],
+            )
+            connection.executemany(
+                "DELETE FROM scoring_pending WHERE run_id = ? AND ticker = ?",
+                [(run_id, ticker) for ticker in target_tickers],
+            )
+            update_run_counts(connection, run_id)
+            remaining = max(
+                run["company_count"] - connection.execute(
+                    "SELECT COUNT(*) FROM scoring_results WHERE run_id = ?", (run_id,)
+                ).fetchone()[0],
+                0,
+            )
+            connection.execute(
+                """UPDATE scoring_runs SET status = 'waiting', queue_count = ?,
+                   finished_at = NULL, error = NULL WHERE id = ?""",
+                (remaining, run_id),
+            )
+            connection.commit()
+            return get_run(run_id)
 
         if active:
             connection.execute(
@@ -2470,6 +2540,7 @@ def get_run(run_id, include_raw_response=True):
     current_confidence_run_id = pinned_confidence_run_id()
     current_confidence_scores = confidence_scores_for_run(current_confidence_run_id)
     payload = dict(run)
+    payload["is_subagent"] = is_subagent_model(run["model"])
     payload["low_cost_mode"] = bool(payload.get("low_cost_mode"))
     payload["response_cache_enabled"] = bool(payload["response_cache_enabled"])
     payload["results"] = []
@@ -2819,7 +2890,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         return None
 
     queued = []
-    if payload["status"] in ("queued", "running", "stop_requested"):
+    if payload["status"] in ("waiting", "queued", "running", "stop_requested"):
         completed = {result["ticker"] for result in payload["results"]}
         with db_connect() as connection:
             pending = {row[0] for row in connection.execute(
@@ -3791,6 +3862,7 @@ def mark_interrupted_runs():
             SELECT id, status, worker_pid
             FROM scoring_runs
             WHERE deleted_at IS NULL
+              AND model != 'subagents'
               AND status IN ('queued', 'running', 'stop_requested')
             """,
         ).fetchall()
@@ -4335,6 +4407,130 @@ def save_scoring_result(run_id, company, score, raw_response, error):
     return True
 
 
+def get_pending_run_companies(run_id):
+    with db_connect() as connection:
+        run = connection.execute(
+            """
+            SELECT id, name, prompt, model, reasoning_mode, status,
+                   company_count, completed_count, failed_count, queue_count,
+                   created_at, started_at, finished_at
+            FROM scoring_runs
+            WHERE id = ? AND deleted_at IS NULL
+            """,
+            (run_id,),
+        ).fetchone()
+        if not run:
+            return None
+        scored = {
+            row["ticker"].upper()
+            for row in connection.execute(
+                "SELECT ticker FROM scoring_results WHERE run_id = ?",
+                (run_id,),
+            ).fetchall()
+        }
+    companies = scoring_companies_for_run(run_id)
+    pending = []
+    for position, company in enumerate(companies, 1):
+        if company["ticker"].upper() in scored:
+            continue
+        pending.append({
+            **company,
+            "position": position,
+            "renderedPrompt": prompt_for_company(run["prompt"], company),
+        })
+    run_dict = dict(run)
+    run_dict["is_subagent"] = is_subagent_model(run["model"])
+    return {"run": run_dict, "pending": pending}
+
+
+def record_subagent_results(run_id, items):
+    if not isinstance(items, list) or not items:
+        raise ValueError("At least one result item is required.")
+    with db_connect() as connection:
+        run = connection.execute(
+            """
+            SELECT id, model, status, company_count, started_at
+            FROM scoring_runs
+            WHERE id = ? AND deleted_at IS NULL
+            """,
+            (run_id,),
+        ).fetchone()
+        if not run:
+            return None
+        if not is_subagent_model(run["model"]):
+            raise ValueError("Only subagent runs accept manual result submissions.")
+
+    companies = scoring_companies_for_run(run_id)
+    by_ticker = {company["ticker"].upper(): company for company in companies}
+    now = int(time.time())
+    saved = 0
+
+    with db_connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("Each result must be an object.")
+            ticker = str(item.get("ticker") or "").strip().upper()
+            company = by_ticker.get(ticker)
+            if not company:
+                raise ValueError(f"Ticker {ticker or '(blank)'} is not part of run #{run_id}.")
+            raw_response = item.get("rawResponse")
+            if raw_response is None:
+                raw_response = item.get("raw_response")
+            raw_response = str(raw_response) if raw_response is not None else None
+            error = item.get("error")
+            error = str(error).strip() if error not in (None, "") else None
+            score = item.get("score")
+            if error:
+                score = None
+            elif score is not None and score != "":
+                try:
+                    score = float(score)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"Invalid numeric score for {ticker}.") from exc
+            else:
+                try:
+                    score = parse_numeric_score(raw_response)
+                except ValueError as exc:
+                    score = None
+                    error = str(exc)
+
+            save_result(connection, run_id, company, score, raw_response, error)
+            connection.execute(
+                "DELETE FROM scoring_pending WHERE run_id = ? AND ticker = ?",
+                (run_id, company["ticker"]),
+            )
+            connection.execute(
+                "DELETE FROM scoring_progress WHERE run_id = ? AND ticker = ?",
+                (run_id, company["ticker"]),
+            )
+            saved += 1
+
+        update_run_counts(connection, run_id)
+        total_recorded = connection.execute(
+            "SELECT COUNT(*) FROM scoring_results WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()[0]
+        remaining = max(len(companies) - total_recorded, 0)
+        next_status = "completed" if remaining == 0 else "waiting"
+        finished_at = now if remaining == 0 else None
+        connection.execute(
+            """
+            UPDATE scoring_runs
+            SET status = ?,
+                queue_count = ?,
+                started_at = COALESCE(started_at, ?),
+                finished_at = ?,
+                error = NULL
+            WHERE id = ?
+            """,
+            (next_status, remaining, now, finished_at, run_id),
+        )
+        connection.commit()
+
+    return {"saved": saved, "remaining": remaining, "run": get_run(run_id, include_raw_response=False)}
+
+
 def score_run_worker(run_id, start_index=0, target_tickers=None):
     ensure_scoring_schema()
     with db_connect() as connection:
@@ -4709,6 +4905,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({"runs": list_runs()})
             return
 
+        pending_match = re.fullmatch(r"/api/runs/(\d+)/pending", parsed.path)
+        if pending_match:
+            ensure_scoring_schema()
+            pending = get_pending_run_companies(int(pending_match.group(1)))
+            if pending is None:
+                self.send_json({"error": "Run not found"}, 404)
+                return
+            self.send_json(pending)
+            return
+
         universe_options_match = re.fullmatch(r"/api/runs/(\d+)/universe-options", parsed.path)
         if universe_options_match:
             ensure_scoring_schema()
@@ -4948,6 +5154,23 @@ class Handler(SimpleHTTPRequestHandler):
                     response_cache_enabled=payload.get("responseCacheEnabled", True),
                 )
                 self.send_json({"runId": run_id, "url": f"/run.html?id={run_id}"}, 201)
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, 400)
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
+
+        results_submit_match = re.fullmatch(r"/api/runs/(\d+)/results", parsed.path)
+        if results_submit_match:
+            ensure_scoring_schema()
+            try:
+                payload = self.read_json()
+                items = payload.get("results") if isinstance(payload.get("results"), list) else [payload]
+                outcome = record_subagent_results(int(results_submit_match.group(1)), items)
+                if outcome is None:
+                    self.send_json({"error": "Run not found"}, 404)
+                    return
+                self.send_json(outcome)
             except ValueError as exc:
                 self.send_json({"error": str(exc)}, 400)
             except Exception as exc:
