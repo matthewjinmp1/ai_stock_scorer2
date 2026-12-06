@@ -1574,7 +1574,10 @@ def add_score_percentiles(results):
 
 
 def db_companies(active_only=True):
-    where_clause = "WHERE fetched_at = (SELECT MAX(fetched_at) FROM companies)" if active_only else ""
+    # Every saved company is current: a full refresh drops companies that left the
+    # listing, and the daily top-2,000 refresh leaves the rest at their last values.
+    # (active_only is kept for callers; it no longer narrows to the latest fetch.)
+    where_clause = ""
     with db_connect() as connection:
         rows = connection.execute(
             f"""
@@ -1599,7 +1602,7 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
         "country": "country COLLATE NOCASE",
     }
     sort_column = sort_columns.get(sort_key, "rank")
-    where_parts = ["fetched_at = (SELECT MAX(fetched_at) FROM companies)"]
+    where_parts = ["1 = 1"]
     parameters = []
     if query:
         where_parts.append("(name LIKE ? COLLATE NOCASE OR ticker LIKE ? COLLATE NOCASE)")
@@ -1611,7 +1614,7 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
     where_clause = " AND ".join(where_parts)
 
     with db_connect() as connection:
-        universe_total = connection.execute("SELECT COUNT(*) FROM companies WHERE fetched_at = (SELECT MAX(fetched_at) FROM companies)").fetchone()[0]
+        universe_total = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
         total = connection.execute(
             f"SELECT COUNT(*) FROM companies WHERE {where_clause}", parameters
         ).fetchone()[0]
@@ -1981,16 +1984,30 @@ def snapshot_run_companies(connection, run_id, companies):
     )
 
 
-def scoring_companies_for_run(run_id):
+def scoring_companies_for_run(run_id, listed_only=False):
+    """The run's stocks in order. A stock that has dropped off the company
+    listing stays in the run if it was already scored here (its saved result
+    supplies the details), so extending or resuming never loses or shifts it."""
     with db_connect() as connection:
         rows = connection.execute(
-            """
-            SELECT companies.ticker, companies.rank, companies.name, companies.market_cap,
-                   companies.market_cap_value, companies.price, companies.today,
-                   companies.country, companies.logo
+            f"""
+            SELECT scoring_run_companies.ticker,
+                   COALESCE(companies.rank, scoring_results.rank) AS rank,
+                   COALESCE(companies.name, scoring_results.company_name) AS name,
+                   COALESCE(companies.market_cap, scoring_results.market_cap) AS market_cap,
+                   COALESCE(companies.market_cap_value, scoring_results.market_cap_value) AS market_cap_value,
+                   COALESCE(companies.price, scoring_results.price) AS price,
+                   COALESCE(companies.today, '') AS today,
+                   COALESCE(companies.country, scoring_results.country) AS country,
+                   COALESCE(companies.logo, '') AS logo
             FROM scoring_run_companies
-            JOIN companies ON companies.ticker = scoring_run_companies.ticker
+            LEFT JOIN companies ON companies.ticker = scoring_run_companies.ticker
+            LEFT JOIN scoring_results
+              ON scoring_results.run_id = scoring_run_companies.run_id
+             AND scoring_results.ticker = scoring_run_companies.ticker
             WHERE scoring_run_companies.run_id = ?
+              AND (companies.ticker IS NOT NULL
+                   {"" if listed_only else "OR scoring_results.ticker IS NOT NULL"})
             ORDER BY scoring_run_companies.position
             """,
             (run_id,),
@@ -2004,8 +2021,9 @@ def scoring_companies_for_run(run_id):
     return scoring_companies(run["company_count"]) if run else []
 
 
-def extension_companies_for_run(run_id, stock_list_id=None):
-    existing = scoring_companies_for_run(run_id)
+def extension_companies_for_run(run_id, stock_list_id=None, existing=None):
+    if existing is None:
+        existing = scoring_companies_for_run(run_id)
     if stock_list_id is not None:
         stock_list = get_stock_list(stock_list_id)
         source = stock_list["companies"] if stock_list else []
@@ -2142,7 +2160,7 @@ def run_universe_options(run_id):
     if not run:
         return None
 
-    current_tickers = {company["ticker"] for company in scoring_companies_for_run(run_id)}
+    current_tickers = {company["ticker"] for company in scoring_companies_for_run(run_id, listed_only=True)}
 
     def option(stock_list_id, name, companies, current=False, archived=False):
         candidate_tickers = {company["ticker"] for company in companies}
@@ -2415,13 +2433,18 @@ def extend_scoring_run(run_id, company_count):
             raise ValueError("Wait for the current run to finish before extending it.")
         if target_count <= run["company_count"]:
             raise ValueError(f"Choose a stock count above {run['company_count']}.")
-        extension_companies = extension_companies_for_run(run_id, run["stock_list_id"])
+        existing_companies = scoring_companies_for_run(run_id)
+        extension_companies = extension_companies_for_run(
+            run_id, run["stock_list_id"], existing_companies
+        )
         if run["minimum_confidence_score"] is not None:
-            extension_companies, _, _ = filter_companies_by_confidence(
-                extension_companies,
+            # Only new stocks are filtered; stocks already in the run stay.
+            added, _, _ = filter_companies_by_confidence(
+                extension_companies[len(existing_companies):],
                 run["minimum_confidence_score"],
                 run["confidence_run_id"],
             )
+            extension_companies = extension_companies[:len(existing_companies)] + added
         if target_count > len(extension_companies):
             raise ValueError(
                 f"Company count cannot exceed {len(extension_companies)} for this run's stock universe."
@@ -2462,7 +2485,7 @@ def extend_scoring_run(run_id, company_count):
         )
         snapshot_run_companies(connection, run_id, extension_companies[:target_count])
         connection.commit()
-        start_index = run["company_count"]
+        start_index = len(existing_companies)
 
     start_scoring_worker_process(run_id, start_index)
     return get_run(run_id)
@@ -3806,7 +3829,7 @@ def update_scoring_run(
         if stock_list_id is not RUN_FIELD_UNSET:
             normalized_id, universe_companies = companies_for_run_universe(stock_list_id)
             universe_tickers = {company["ticker"] for company in universe_companies}
-            current_tickers = [company["ticker"] for company in scoring_companies_for_run(run_id)]
+            current_tickers = [company["ticker"] for company in scoring_companies_for_run(run_id, listed_only=True)]
             missing = [ticker for ticker in current_tickers if ticker not in universe_tickers]
             if missing:
                 preview = ", ".join(missing[:8])

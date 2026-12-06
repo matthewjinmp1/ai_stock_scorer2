@@ -322,6 +322,15 @@ class AppPreferenceTests(ServerTestCase):
             [("C", 1), ("A", 2), ("B", 3), ("D", 4)],
         )
 
+    def test_companies_left_out_of_a_top_refresh_stay_available(self):
+        with self.connect() as connection:
+            connection.execute("UPDATE companies SET fetched_at = fetched_at + 100 WHERE ticker = 'AAA'")
+            connection.commit()
+        self.assertEqual(len(server.db_companies()), 3)
+        self.assertEqual(server.normalize_company_count(3), 3)
+        page = server.paginated_companies(page=1, page_size=100)
+        self.assertEqual(page["pagination"]["universe_total"], 3)
+
     def test_company_refresh_is_due_after_each_weekday_close(self):
         from datetime import datetime
         # Tuesday after 5 PM -> Tuesday's close; Monday morning and the weekend -> Friday's close.
@@ -973,7 +982,7 @@ class PromptAndParsingTests(ServerTestCase):
         self.assertEqual(stats["AAA"]["token_budget"], 2000)
         self.assertEqual(stats["AAA"]["token_budget_used_percent"], 62.5)
 
-    def test_active_company_universe_uses_latest_fetch(self):
+    def test_company_universe_keeps_companies_a_top_refresh_skipped(self):
         with self.connect() as connection:
             latest_fetch = connection.execute("SELECT MAX(fetched_at) FROM companies").fetchone()[0]
             connection.execute(
@@ -1000,7 +1009,8 @@ class PromptAndParsingTests(ServerTestCase):
             )
             connection.commit()
 
-        self.assertEqual([company["ticker"] for company in server.db_companies()], ["AAA", "BBB", "CCC"])
+        # Only a full refresh removes companies; a top-2,000 refresh leaves the rest available.
+        self.assertEqual(sorted(company["ticker"] for company in server.db_companies()), ["AAA", "BBB", "CCC", "OLD"])
         self.assertEqual(server.companies_for_tickers(["OLD"])[0]["name"], "Old Company")
 
     def test_us_stock_list_sync_uses_latest_us_companies_in_rank_order(self):
@@ -2223,6 +2233,69 @@ class SubagentRunTests(ServerTestCase):
         self.assertEqual(out2["run"]["status"], "completed")
         self.assertEqual(out2["run"]["completed_count"], 2)
         self.assertIsNotNone(out2["run"]["finished_at"])
+
+    def replace_aaa_with_new_listing(self):
+        # AAA drops off the listing and DDD appears, so three stocks stay listed.
+        with self.connect() as connection:
+            connection.execute("DELETE FROM companies WHERE ticker = 'AAA'")
+            connection.execute(
+                """INSERT INTO companies VALUES ('DDD', 4, 'Delta', '$ 0.50 T', 500000000000,
+                   '$50', '0.0%', 'USA', '', 'test', 0, 0)"""
+            )
+            # Older fetch time, as after a daily top-2,000 refresh: still a current company.
+            connection.commit()
+
+    def test_extend_keeps_scored_stock_that_left_company_listing(self):
+        with mock.patch.object(server, "start_scoring_worker_process") as start_worker:
+            run_id = server.create_scoring_run(
+                "Delisted extend test",
+                "Evaluate COMPANY and output score: xx",
+                "subagents",
+                company_count=2,
+            )
+            server.record_subagent_results(
+                run_id,
+                [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}],
+                default_model="claude-haiku-5-5",
+            )
+            self.replace_aaa_with_new_listing()
+
+            extended = server.extend_scoring_run(run_id, 3)
+            self.assertEqual(extended["company_count"], 3)
+            self.assertEqual(extended["queue_count"], 1)
+            pending = server.get_pending_run_companies(run_id)["pending"]
+            self.assertEqual([item["ticker"] for item in pending], ["CCC"])
+            tickers = [company["ticker"] for company in server.scoring_companies_for_run(run_id)]
+            self.assertEqual(tickers, ["AAA", "BBB", "CCC"])
+            kept = server.scoring_companies_for_run(run_id)[0]
+            self.assertEqual(kept["name"], "Alpha")
+            self.assertEqual(
+                [c["ticker"] for c in server.scoring_companies_for_run(run_id, listed_only=True)],
+                ["BBB", "CCC"],
+            )
+            self.assertEqual(start_worker.call_count, 0)
+
+    def test_extend_worker_starts_after_existing_stocks_when_one_left_listing(self):
+        with mock.patch.object(server, "start_scoring_worker_process") as start_worker:
+            run_id = server.create_scoring_run(
+                "Delisted worker extend test",
+                "Evaluate COMPANY and output score: xx",
+                MODEL,
+                company_count=2,
+            )
+            with self.connect() as connection:
+                connection.execute(
+                    "UPDATE scoring_runs SET status = 'completed' WHERE id = ?", (run_id,)
+                )
+                connection.commit()
+            self.replace_aaa_with_new_listing()
+            start_worker.reset_mock()
+            server.extend_scoring_run(run_id, 3)
+            # AAA has no saved result and is gone from the listing, so it is
+            # dropped; the worker starts right after the one remaining stock.
+            start_worker.assert_called_once_with(run_id, 1)
+            tickers = [company["ticker"] for company in server.scoring_companies_for_run(run_id)]
+            self.assertEqual(tickers, ["BBB", "CCC", "DDD"])
 
     def test_subagent_run_extend_and_redrive_do_not_spawn_worker(self):
         with mock.patch.object(server, "start_scoring_worker_process") as start_worker:
