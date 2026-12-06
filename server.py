@@ -3125,14 +3125,35 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     return payload
 
 
+_ai_request_entries_cache = {"key": None, "entries": [], "effective": None}
+_ai_request_entries_cache_lock = threading.Lock()
+
+
+def _ai_request_log_key():
+    try:
+        stat = AI_REQUEST_LOG_PATH.stat()
+    except OSError:
+        return None
+    return (str(AI_REQUEST_LOG_PATH), stat.st_mtime_ns, stat.st_size)
+
+
 def ai_request_entries():
-    if not AI_REQUEST_LOG_PATH.exists():
+    # The log is large and read several times per page load; reuse the parsed copy
+    # until the file changes. Callers treat the entries as read-only.
+    key = _ai_request_log_key()
+    if key is None:
         return []
+    with _ai_request_entries_cache_lock:
+        if _ai_request_entries_cache["key"] == key:
+            return _ai_request_entries_cache["entries"]
     try:
         entries = json.loads(AI_REQUEST_LOG_PATH.read_text())
-        return entries if isinstance(entries, list) else []
-    except json.JSONDecodeError:
+        entries = entries if isinstance(entries, list) else []
+    except (OSError, json.JSONDecodeError):
         return []
+    with _ai_request_entries_cache_lock:
+        _ai_request_entries_cache.update(key=key, entries=entries, effective=None)
+    return entries
 
 
 def ai_request_cache_key(entry):
@@ -3175,7 +3196,20 @@ def zero_token_costs(token_stats):
 
 
 def effective_ai_request_entries(entries=None):
-    entries = ai_request_entries() if entries is None else entries
+    if entries is None:
+        entries = ai_request_entries()
+        with _ai_request_entries_cache_lock:
+            if _ai_request_entries_cache["entries"] is entries and _ai_request_entries_cache["effective"] is not None:
+                return _ai_request_entries_cache["effective"]
+        effective = _effective_ai_request_entries(entries)
+        with _ai_request_entries_cache_lock:
+            if _ai_request_entries_cache["entries"] is entries:
+                _ai_request_entries_cache["effective"] = effective
+        return effective
+    return _effective_ai_request_entries(entries)
+
+
+def _effective_ai_request_entries(entries):
     prior_token_stats = {}
     effective_entries = []
     for entry in entries:

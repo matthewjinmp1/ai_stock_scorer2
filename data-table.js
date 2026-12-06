@@ -235,7 +235,7 @@ export class DataTable {
 
   renderHeader() {
     if (!this.headRow) return;
-    this.headRow.innerHTML = this.visibleColumns()
+    const html = this.visibleColumns()
       .map((column) => {
         const sortKey = column.sortKey;
         const active = sortKey && this.sortState?.key === sortKey;
@@ -249,6 +249,10 @@ export class DataTable {
         return `<th draggable="true" title="Drag to rearrange columns" data-table-column="${escapeHtml(column.key)}"${sortKey ? ` aria-sort="${ariaSort}"` : ""}${column.headerClass ? ` class="${escapeHtml(column.headerClass)}"` : ""}>${content}</th>`;
       })
       .join("");
+    // Rebuilding an unchanged header (every refresh) would swallow a click in progress.
+    if (html === this.headerHtml && this.headRow.childElementCount) return;
+    this.headerHtml = html;
+    this.headRow.innerHTML = html;
   }
 
   renderBody() {

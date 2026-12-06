@@ -1025,6 +1025,7 @@ function setSort(key) {
 
   currentPage = 1;
   saveRunViewState();
+  updateSortHeaders();
   if (currentRun) loadCurrentRun();
 }
 
@@ -1559,6 +1560,11 @@ async function loadCurrentRun() {
     return;
   }
 
+  // One refresh loop: a pending timed refresh is replaced by this load.
+  if (pollTimer) {
+    window.clearTimeout(pollTimer);
+    pollTimer = null;
+  }
   const sequence = ++loadSequence;
   const query = new URLSearchParams({
     page: String(currentPage),
