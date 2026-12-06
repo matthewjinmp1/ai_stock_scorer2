@@ -231,7 +231,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_price_chart_before_details(self):
@@ -249,7 +249,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_dashboard_before_details(self):
@@ -270,7 +270,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_version_7_ranking_columns_add_conclusion_before_search(self):
@@ -286,7 +286,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "conclusion", "search", "time"],
+            ["score", "company", "model", "conclusion", "search", "time"],
         )
 
     def test_saved_column_order_places_new_column_after_its_default_neighbour(self):
@@ -303,6 +303,39 @@ class AppPreferenceTests(ServerTestCase):
         order = server.get_run_table_column_order_preference("ranking")
         self.assertEqual(order[order.index("error") + 1], "conclusion")
         self.assertEqual(sorted(order), sorted(allowed))
+
+    def test_version_8_columns_add_model_after_market_cap_in_both_views(self):
+        for view in ("ranking", "failed"):
+            with self.connect() as connection:
+                connection.execute(
+                    "INSERT OR REPLACE INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)",
+                    (
+                        server.RUN_TABLE_COLUMNS_PREFERENCE_KEYS[view],
+                        json.dumps({"version": 8, "columns": ["score", "company", "marketCap", "time"]}),
+                        int(time.time()),
+                    ),
+                )
+                connection.commit()
+            self.assertEqual(
+                server.get_run_table_columns_preference(view),
+                ["score", "company", "marketCap", "model", "time"],
+            )
+
+    def test_run_results_show_model_and_sort_by_it(self):
+        run_id = server.create_scoring_run("Model column", "Score COMPANY", MODEL, company_count=2)
+        with mock.patch.object(server, "call_openrouter", return_value="Score: 70"):
+            server.score_run_worker(run_id)
+        label = server.model_label(MODEL)
+        self.assertNotEqual(label, MODEL)
+        self.assertEqual({result["model"] for result in server.get_run(run_id)["results"]}, {label})
+
+        sub_id = server.create_scoring_run("Subagent model column", "Score COMPANY", "subagents", company_count=2)
+        server.record_subagent_results(sub_id, [
+            {"ticker": "AAA", "score": 70, "model": "zeta-model"},
+            {"ticker": "BBB", "score": 60, "model": "alpha-model"},
+        ])
+        page = server.paginated_run(sub_id, 1, 100, "ranking", "model", "asc")
+        self.assertEqual([result["model"] for result in page["results"]], ["alpha-model", "zeta-model"])
 
     def test_partial_company_refresh_ranks_unrefreshed_companies_after_the_top(self):
         import fetch_companies_to_db

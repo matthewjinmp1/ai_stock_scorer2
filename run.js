@@ -99,6 +99,7 @@ const SORT_KEYS = new Set([
   "confidence",
   "company",
   "marketCap",
+  "model",
   "inputTokens",
   "responseTokens",
   "reasoningTokens",
@@ -204,6 +205,7 @@ const runResultsTable = new DataTable({
     { key: "confidence", label: "Confidence", sortKey: "confidence", render: (result) => formatScore(result.confidence_score) },
     { key: "company", label: "Company", sortKey: "company", render: resultCompanyCell },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCap", render: (result) => escapeHtml(formatMarketCap(result.market_cap_value, result.market_cap)) },
+    { key: "model", label: "Model", sortKey: "model", render: (result) => result.model ? escapeHtml(result.model) : "--" },
     { key: "input", label: "Input", sortKey: "inputTokens", render: (result) => formatNumber(result.prompt_tokens) },
     { key: "response", label: "Response", sortKey: "responseTokens", render: (result) => formatNumber(result.response_tokens) },
     { key: "reasoning", label: "Reasoning", sortKey: "reasoningTokens", render: (result) => formatNumber(result.reasoning_tokens) },
@@ -771,6 +773,7 @@ function sortValue(result, key) {
   if (key === "confidence") return numericValue(result.confidence_score);
   if (key === "company") return `${result.company_name || ""} ${result.ticker || ""}`.toLowerCase();
   if (key === "marketCap") return numericValue(result.market_cap_value);
+  if (key === "model") return (result.model || "").toLowerCase();
   if (key === "inputTokens") return numericValue(result.prompt_tokens);
   if (key === "responseTokens") return numericValue(result.response_tokens);
   if (key === "reasoningTokens") return numericValue(result.reasoning_tokens);

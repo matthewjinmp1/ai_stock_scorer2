@@ -203,6 +203,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "confidence",
     "company",
     "marketCap",
+    "model",
     "input",
     "response",
     "reasoning",
@@ -594,6 +595,13 @@ def openrouter_knowledge_cutoff(model):
                 # Catalog availability must not prevent loading a run.
                 _model_cutoffs_refresh_at = time.time() + 60
         return _model_cutoffs.get(model)
+
+
+def model_label(model):
+    try:
+        return model_config(model)["label"]
+    except (ValueError, StopIteration):
+        return model
 
 
 def model_details(model, reasoning_mode=None):
@@ -1341,6 +1349,11 @@ def get_run_table_columns_preference(view="ranking"):
             before = next((key for key in ("search", "chart", "dashboard", "actions") if key in valid_columns), None)
             valid_columns.insert(valid_columns.index(before) if before else len(valid_columns), "conclusion")
         migrated = True
+    if stored_version < 9:
+        if "model" not in valid_columns:
+            after = next((key for key in ("marketCap", "company") if key in valid_columns), None)
+            valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "model")
+        migrated = True
     if migrated:
         save_run_table_columns_preference(valid_columns, view)
     elif valid_columns:
@@ -1375,7 +1388,7 @@ def save_run_table_columns_preference(columns, view="ranking"):
             """,
             (
                 preference_key,
-                json.dumps({"version": 8, "columns": selected_columns}),
+                json.dumps({"version": 9, "columns": selected_columns}),
                 int(time.time()),
             ),
         )
@@ -2681,6 +2694,11 @@ def get_run(run_id, include_raw_response=True):
         result["confidence_score"] = current_confidence_scores.get((result["ticker"] or "").upper())
         payload["results"].append(result)
     add_score_percentiles(payload["results"])
+    if not payload["is_subagent"]:
+        # OpenRouter results all come from the run's model.
+        run_model_label = model_label(run["model"])
+        for result in payload["results"]:
+            result["model"] = result.get("model") or run_model_label
     # Subagent runs: how many results each model produced ("" = not recorded).
     used = {}
     for result in payload["results"]:
@@ -2972,6 +2990,7 @@ def _run_result_sort_value(result, key):
         "confidence": result.get("confidence_score"),
         "company": f"{result.get('company_name') or ''} {result.get('ticker') or ''}".lower(),
         "marketCap": result.get("market_cap_value"),
+        "model": (result.get("model") or "").lower(),
         "inputTokens": result.get("prompt_tokens"),
         "responseTokens": result.get("response_tokens"),
         "reasoningTokens": result.get("reasoning_tokens"),
