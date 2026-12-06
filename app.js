@@ -269,7 +269,7 @@ function renderCompanies() {
         companyPagination.offset + allCompanies.length,
         companyPagination.total
       ).toLocaleString()} of ${companyPagination.total.toLocaleString()} companies.`
-      + (companyRefresh.at ? ` Market caps refreshed ${timeAgo(companyRefresh.at)} (${formatDate(companyRefresh.at)}); updated each weekday after the close.` : "")
+      + (companyRefresh.at ? ` Market caps refreshed ${timeAgo(companyRefresh.at)} (${formatDate(companyRefresh.at)}); the top 2,000 update each weekday after the close.` : "")
       + (companyRefresh.running ? " Refreshing now…" : "")
       + (companyRefresh.error ? ` Last refresh failed: ${companyRefresh.error}.` : "")
     : "No companies found.";

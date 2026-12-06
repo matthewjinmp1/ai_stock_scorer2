@@ -689,6 +689,12 @@ function renderRunStats(run) {
     <span class="model-id">blocked: ${escapeHtml((provider.ignore || []).join(", ") || "none")}</span>
   `;
   statProgress.textContent = progress(run);
+  // Which group of stocks the run scores, and any confidence filter applied to it.
+  const universe = run.stock_list_name
+    ? `Stock list: ${run.stock_list_name}`
+    : run.stock_list_id ? `Stock list #${run.stock_list_id} (deleted)` : "Top companies by market cap";
+  document.querySelector("#statUniverse").textContent = universe
+    + (run.minimum_confidence_score != null ? ` · confidence ≥ ${formatScore(run.minimum_confidence_score)}` : "");
   statQueueCount.textContent = formatNumber(run.queue_count || 0);
   updateEtaState(run);
   renderEta(run);

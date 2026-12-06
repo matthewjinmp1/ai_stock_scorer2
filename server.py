@@ -912,8 +912,9 @@ def fetch_top_market_cap_companies(limit=COMPANY_UNIVERSE_LIMIT, progress_callba
     return companies
 
 
-# Daily company refresh: market caps and prices from CompaniesMarketCap, once each weekday
-# after the US close (or as soon as the Mac is awake after that), via fetch_companies_to_db.py.
+# Daily company refresh: market caps and prices of the top COMPANY_UNIVERSE_LIMIT companies from
+# CompaniesMarketCap, once each weekday after the US close (or as soon as the Mac is awake after
+# that), via fetch_companies_to_db.py. The rest keep their last values until a manual --all.
 COMPANY_REFRESH_HOUR = 17
 COMPANY_REFRESH_CHECK_SECONDS = 1800
 COMPANY_REFRESH_RETRY_SECONDS = 3 * 3600
@@ -948,15 +949,15 @@ def company_refresh_due(now=None):
 
 
 def refresh_companies():
-    """Runs the full CompaniesMarketCap refresh (about 115 pages, paced). The script only writes
-    once every page is in, and refuses a listing much smaller than the saved one."""
+    """Refreshes the top companies from CompaniesMarketCap (20 pages, paced). The script only
+    writes once every page is in."""
     _company_refresh.update(running=True, last_attempt=time.time())
     try:
         with open(COMPANY_REFRESH_LOG_PATH, "a") as log:
             log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} daily refresh\n")
             log.flush()
             result = subprocess.run(
-                [sys.executable, str(ROOT / "fetch_companies_to_db.py"), "--all"],
+                [sys.executable, str(ROOT / "fetch_companies_to_db.py"), "--limit", str(COMPANY_UNIVERSE_LIMIT)],
                 cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
             )
         _company_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see company_refresh.log"

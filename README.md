@@ -146,13 +146,15 @@ Use `./count_lines.py --json` for machine-readable output.
 
 ## Refresh company data
 
-The server refreshes every company's market cap and price from CompaniesMarketCap once
-each weekday after 5 PM (after the US close), or as soon as it is running after that if
-the Mac was asleep. It checks every 30 minutes, retries a failed refresh after 3 hours,
-and logs to `company_refresh.log`. The Companies tab shows when the data was last
-refreshed. Each refresh is about 115 page requests, one every 1.5 seconds (3-4 minutes).
+The server refreshes the market cap and price of the top 2,000 companies from
+CompaniesMarketCap once each weekday after 5 PM (after the US close), or as soon as it is
+running after that if the Mac was asleep: 20 page requests, one every 1.5 seconds. It
+checks every 30 minutes, retries a failed refresh after 3 hours, and logs to
+`company_refresh.log`. The Companies tab shows when the data was last refreshed.
+Companies outside the top 2,000 keep their last values and are ranked after the
+refreshed ones; a partial refresh doesn't add or remove companies or touch All US Stocks.
 
-To refresh by hand:
+To refresh every company by hand (about 111 pages, 3-4 minutes):
 
 ```bash
 ./fetch_companies_to_db.py --all

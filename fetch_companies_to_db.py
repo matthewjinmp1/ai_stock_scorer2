@@ -105,6 +105,17 @@ def upsert_companies(connection, companies, fetched_at, prune=False):
                 (fetched_at,),
             )
             pruned_count = cursor.rowcount
+        else:
+            # A partial refresh only knows the top companies: rank everyone else after them, in
+            # their old order, so a company that fell out of the top keeps no stale top rank.
+            stale = [row[0] for row in connection.execute(
+                "SELECT ticker FROM companies WHERE fetched_at <> ? ORDER BY rank, ticker", (fetched_at,)
+            )]
+            last_rank = max((company["rank"] for company in companies), default=0)
+            connection.executemany(
+                "UPDATE companies SET rank = ? WHERE ticker = ?",
+                [(last_rank + position, ticker) for position, ticker in enumerate(stale, 1)],
+            )
     return pruned_count
 
 

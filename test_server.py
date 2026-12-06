@@ -304,6 +304,24 @@ class AppPreferenceTests(ServerTestCase):
         self.assertEqual(order[order.index("error") + 1], "conclusion")
         self.assertEqual(sorted(order), sorted(allowed))
 
+    def test_partial_company_refresh_ranks_unrefreshed_companies_after_the_top(self):
+        import fetch_companies_to_db
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        fetch_companies_to_db.create_schema(connection)
+        row = lambda ticker, rank: (ticker, rank, ticker, "$1", 1, "$1", "0%", "USA", "", "x", 1, 1)
+        connection.executemany(
+            "INSERT INTO companies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [row("A", 1), row("B", 2), row("C", 3), row("D", 4)],
+        )
+        fresh = [{"ticker": ticker, "rank": rank, "name": ticker, "marketCap": "$2", "marketCapValue": 2,
+                  "price": "$2", "today": "1%", "country": "USA", "logo": ""} for ticker, rank in (("C", 1), ("A", 2))]
+        fetch_companies_to_db.upsert_companies(connection, fresh, 99)
+        self.assertEqual(
+            [tuple(r) for r in connection.execute("SELECT ticker, rank FROM companies ORDER BY rank")],
+            [("C", 1), ("A", 2), ("B", 3), ("D", 4)],
+        )
+
     def test_company_refresh_is_due_after_each_weekday_close(self):
         from datetime import datetime
         # Tuesday after 5 PM -> Tuesday's close; Monday morning and the weekend -> Friday's close.
