@@ -1,5 +1,19 @@
 # ai_stock_scorer2
 
+Scores stocks with AI models (OpenRouter or AI subagents), ranks them, and builds
+IBKR order baskets. Runs at http://localhost:3001.
+
+## Pages and layout
+
+- Every page shares one header (tabs plus a Light/Dark toggle that starts from the
+  Mac's setting and is remembered). The header, theme and shared helpers live in
+  `common.js` and `theme.js`; all styling is in `styles.css` with light and dark tokens.
+- The Runs and Starred tabs are sortable, searchable tables (click a header to sort,
+  again to flip). Stars toggle right in the table.
+- The server only serves page files (HTML, CSS, JS, images) from the app folder.
+  `.env`, the databases, Python source, logs and `data/` return 404, which matters
+  because port 3001 is reachable over Tailscale.
+
 ## Export a portfolio to IBKR
 
 In Runs, select **Build Portfolio**, choose the rules, and click **Create portfolio**.

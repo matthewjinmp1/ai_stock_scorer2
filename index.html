@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
 <script src="/ui-prefs.js"></script>
+    <script src="/theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Stock Scorer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237048e8'/%3E%3Cpath fill='%23fff' d='M16 6l2.4 7.6L26 16l-7.6 2.4L16 26l-2.4-7.6L6 16l7.6-2.4z'/%3E%3C/svg%3E">
@@ -10,85 +11,17 @@
   </head>
   <body>
     <main class="shell">
-      <nav class="home-tabs" role="tablist" aria-label="Stock scorer sections">
-        <button
-          id="setRunTab"
-          class="home-tab is-active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-          aria-controls="setRunPanel"
-          data-home-tab="set-run"
-        >Set Run</button>
-        <button
-          id="stockListsTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="stockListsPanel"
-          data-home-tab="stock-lists"
-          tabindex="-1"
-        >Stock Lists</button>
-        <button
-          id="manualRankingsTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="manualRankingsPanel"
-          data-home-tab="manual-rankings"
-          tabindex="-1"
-        >Manual Rankings</button>
-        <button
-          id="companiesTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="companiesPanel"
-          data-home-tab="companies"
-          tabindex="-1"
-        >Companies</button>
-        <button
-          id="confidenceScoresTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="confidenceScoresPanel"
-          data-home-tab="confidence-scores"
-          tabindex="-1"
-        >Confidence Scores</button>
-        <button
-          id="runsTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="runsPanel"
-          data-home-tab="runs"
-          tabindex="-1"
-        >Runs</button>
-        <button
-          id="starredRunsTab"
-          class="home-tab"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="starredRunsPanel"
-          data-home-tab="starred-runs"
-          tabindex="-1"
-        >Starred Runs</button>
-      </nav>
-
       <section
         id="setRunPanel"
-        class="prompt-panel home-tab-panel"
+        class="home-tab-panel"
         role="tabpanel"
         aria-labelledby="setRunTab"
         data-home-panel="set-run"
       >
+        <div class="section-heading">
+          <h2>New run</h2>
+        </div>
+        <div class="prompt-panel">
         <label>
           <span>Run name</span>
           <input id="runNameInput" type="text" maxlength="120" placeholder="Example: Innovation score test" />
@@ -142,8 +75,9 @@
         </div>
         <div class="actions">
           <button id="runButton" type="button">Run score</button>
+          <p id="status" class="status" role="status"></p>
         </div>
-        <p id="status" class="status" role="status"></p>
+        </div>
       </section>
 
       <section
@@ -155,10 +89,7 @@
         hidden
       >
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">Personal scoring</p>
-            <h2 id="manualRankingsTitle">Manual Rankings</h2>
-          </div>
+          <h2 id="manualRankingsTitle">Manual rankings</h2>
         </div>
         <div class="manual-ranking-controls">
           <label>
@@ -200,10 +131,7 @@
         hidden
       >
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">Custom universes</p>
-            <h2 id="stockListsTitle">Stock lists</h2>
-          </div>
+          <h2 id="stockListsTitle">Stock lists</h2>
           <button id="newListButton" class="secondary-button" type="button">New list</button>
         </div>
 
@@ -251,10 +179,7 @@
         hidden
       >
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">Scraped universe</p>
-            <h2 id="companiesTitle">Companies</h2>
-          </div>
+          <h2 id="companiesTitle">Companies</h2>
         </div>
         <div class="companies-toolbar">
           <label>
@@ -297,10 +222,7 @@
         hidden
       >
         <div class="section-heading confidence-heading">
-          <div>
-            <p class="eyebrow">Model familiarity</p>
-            <h2 id="confidenceScoresTitle">Confidence Scores</h2>
-          </div>
+          <h2 id="confidenceScoresTitle">Confidence scores</h2>
         </div>
         <p id="confidenceRunsStatus" class="status" role="status"></p>
         <div class="table-wrap" aria-label="Confidence score runs">
@@ -332,12 +254,12 @@
         hidden
       >
         <div class="section-heading runs-heading">
-          <div>
-            <p class="eyebrow">Saved rankings</p>
-            <h2 id="runsTitle">Runs</h2>
-          </div>
+          <h2 id="runsTitle">Runs</h2>
         </div>
-        <p id="runsStatus" class="status" role="status"></p>
+        <div class="table-tools">
+          <input id="runsSearchInput" type="search" placeholder="Search runs by name, number or model" autocomplete="off" />
+          <p id="runsStatus" class="status" role="status"></p>
+        </div>
         <div class="table-wrap" aria-label="Saved scoring runs">
           <table class="runs-table">
             <thead>
@@ -367,12 +289,12 @@
         hidden
       >
         <div class="section-heading runs-heading">
-          <div>
-            <p class="eyebrow">Pinned rankings</p>
-            <h2 id="starredRunsTitle">Starred Runs</h2>
-          </div>
+          <h2 id="starredRunsTitle">Starred runs</h2>
         </div>
-        <p id="starredRunsStatus" class="status" role="status"></p>
+        <div class="table-tools">
+          <input id="starredRunsSearchInput" type="search" placeholder="Search starred runs" autocomplete="off" />
+          <p id="starredRunsStatus" class="status" role="status"></p>
+        </div>
         <div class="table-wrap" aria-label="Starred scoring runs">
           <table class="runs-table">
             <thead>

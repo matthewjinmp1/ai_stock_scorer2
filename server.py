@@ -5034,6 +5034,13 @@ def watched_signature():
         "run.js",
         "result.html",
         "result.js",
+        "response.html",
+        "response.js",
+        "portfolio.html",
+        "portfolio.js",
+        "common.js",
+        "theme.js",
+        "data-table.js",
         "start_server.sh",
     ]
     signature = []
@@ -5045,6 +5052,28 @@ def watched_signature():
     return "|".join(signature)
 
 
+# Only the page's own front-end files are served. Everything else in the folder (.env with the
+# OpenRouter and IBKR keys, companies.db, logs, Python sources) stays private, which matters
+# because the port is also reachable over Tailscale.
+STATIC_SUFFIXES = {".html", ".css", ".js", ".mjs", ".svg", ".png", ".ico", ".webp", ".jpg", ".jpeg", ".gif"}
+
+
+def static_file_path(url_path):
+    """The file in ROOT a URL path may serve, or None when it isn't a public page asset."""
+    relative = unquote(urlparse(url_path).path).lstrip("/") or "index.html"
+    root = ROOT.resolve()
+    candidate = (root / relative).resolve()
+    try:
+        parts = candidate.relative_to(root).parts
+    except ValueError:
+        return None
+    if not parts or any(part.startswith(".") for part in parts):
+        return None
+    if candidate.suffix.lower() not in STATIC_SUFFIXES:
+        return None
+    return candidate
+
+
 class Handler(SimpleHTTPRequestHandler):
     def handle_one_request(self):
         try:
@@ -5053,10 +5082,9 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def translate_path(self, path):
-        parsed = urlparse(path).path.lstrip("/")
-        if not parsed:
-            parsed = "index.html"
-        return str((ROOT / parsed).resolve())
+        target = static_file_path(path)
+        # A path that can never exist makes the base handler answer 404.
+        return str(target) if target else str(ROOT / ".not-served" / "missing")
 
     def send_json(self, payload, status=200):
         data = json.dumps(payload).encode("utf-8")

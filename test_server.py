@@ -2360,3 +2360,21 @@ class SubagentRunTests(ServerTestCase):
             self.assertEqual(len(server.get_pending_run_companies(run_id)["pending"]), 2)
             self.assertEqual(start_worker.call_count, 0)
 
+
+
+class StaticFileTests(unittest.TestCase):
+    """The server hands out page files only, never secrets, data or code."""
+
+    def test_page_assets_are_served(self):
+        for path in ["/", "/index.html", "/styles.css", "/common.js", "/theme.js", "/run.html?id=5", "/ibkr-export.mjs"]:
+            target = server.static_file_path(path)
+            self.assertIsNotNone(target, path)
+            self.assertTrue(target.exists(), path)
+
+    def test_private_files_are_not_served(self):
+        for path in [
+            "/.env", "/companies.db", "/server.py", "/ai_requests.json", "/scoring_worker.log",
+            "/data/ui_prefs.json", "/.git/config", "/%2e%2e/CONTEXT.md", "/../CONTEXT.md",
+            "/..%2f..%2fetc/passwd", "/data/", "/requirements.txt",
+        ]:
+            self.assertIsNone(server.static_file_path(path), path)

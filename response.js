@@ -1,3 +1,7 @@
+import { displayReasoningTrace, mountHeader, text } from "./common.js";
+
+mountHeader({ active: "runs" });
+
 const params = new URLSearchParams(window.location.search);
 const runId = params.get("run");
 const ticker = params.get("ticker");
@@ -19,10 +23,6 @@ const els = {
 const responseTabs = [...document.querySelectorAll("[data-response-view]")];
 const responsePanels = [...document.querySelectorAll("[data-response-panel]")];
 
-function text(value, fallback = "--") {
-  return value === undefined || value === null || value === "" ? fallback : String(value);
-}
-
 function formatScore(value) {
   if (value === null || value === undefined) return "--";
   return Number(value).toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -39,11 +39,6 @@ function errorText(responseData, result) {
     result.error ||
     ""
   );
-}
-
-function displayReasoningTrace(value) {
-  if (value === undefined || value === null || value === "") return "";
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 
 function setResponseView(view, preserveScroll = true) {
@@ -78,9 +73,6 @@ function setBackLink() {
   els.backLink.dataset.navUrl = `${url.pathname}${url.search}`;
 }
 
-document.querySelector("[data-home-button]")?.addEventListener("click", () => {
-  window.location.href = "/";
-});
 els.backLink.addEventListener("click", () => {
   window.location.href = els.backLink.dataset.navUrl || "/run.html";
 });

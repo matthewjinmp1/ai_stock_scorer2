@@ -1,3 +1,7 @@
+import { displayReasoningTrace, formatDate, formatUsd, mountHeader, text } from "./common.js";
+
+mountHeader({ active: "runs" });
+
 const params = new URLSearchParams(window.location.search);
 const runId = params.get("run");
 const ticker = params.get("ticker");
@@ -36,38 +40,14 @@ const els = {
   reasoningTrace: document.querySelector("#reasoningTrace"),
 };
 
-function text(value, fallback = "--") {
-  return value === undefined || value === null || value === "" ? fallback : String(value);
-}
-
 function formatNumber(value) {
   if (value === null || value === undefined) return "--";
   return Number(value).toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
-function formatCost(value) {
-  if (value === null || value === undefined) return "--";
-  const cents = Number(value) * 100;
-  return `${cents.toLocaleString(undefined, {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  })}¢`;
-}
-
 function formatMs(value) {
   if (value === null || value === undefined) return "--";
   return `${Number(value).toLocaleString()} ms`;
-}
-
-function formatDate(timestamp) {
-  if (!timestamp) return "--";
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(new Date(timestamp * 1000));
 }
 
 function setBar(el, value, total) {
@@ -80,11 +60,6 @@ function reasoningText(reasoning) {
   const effort = reasoning.effort ? `effort: ${reasoning.effort}` : "";
   const exclude = reasoning.exclude !== undefined ? `exclude: ${reasoning.exclude}` : "";
   return [effort, exclude].filter(Boolean).join(", ") || "Configured";
-}
-
-function displayReasoningTrace(value) {
-  if (value === undefined || value === null || value === "") return "";
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 
 function syncResponseHeight() {
@@ -151,7 +126,7 @@ async function loadDetail() {
   els.totalTokens.textContent = formatNumber(total);
   els.promptTokens.textContent = formatNumber(promptTokenCount);
   els.completionTokens.textContent = formatNumber(responseTokenCount);
-  els.costValue.textContent = formatCost(tokens.cost);
+  els.costValue.textContent = formatUsd(tokens.cost);
   els.latencyValue.textContent = formatMs(aiRequest?.timing?.duration_ms);
   const timing = aiRequest?.timing;
   document.querySelector("#connectionTiming").textContent = timing?.connection_ms == null ? "" :
@@ -191,7 +166,7 @@ async function loadDetail() {
         .join(" - ")
     : text(request.response_cache?.enabled ? "Enabled - status not reported" : null);
   els.reasoningSetting.textContent = reasoningText(request.reasoning);
-  els.createdAt.textContent = formatDate(result.created_at);
+  els.createdAt.textContent = formatDate(result.created_at, { seconds: true, empty: "--" });
   els.reasoningTraceStats.textContent = `${formatNumber(reasoningTokenCount)} reasoning tokens`;
   els.reasoningTrace.textContent =
     reasoningTrace ||
@@ -199,9 +174,6 @@ async function loadDetail() {
     "Reasoning text was not exposed by the model/API for this request.";
 }
 
-document.querySelector("[data-home-button]")?.addEventListener("click", () => {
-  window.location.href = "/";
-});
 els.backLink.addEventListener("click", () => {
   window.location.href = els.backLink.dataset.navUrl || "/run.html";
 });

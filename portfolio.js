@@ -1,5 +1,8 @@
 import { DataTable } from "./data-table.js";
+import { escapeHtml, mountHeader } from "./common.js";
 import { draftOrders, allocateOrders, allocateBuysOverPositions, limitPriceFor, LIMIT_BUFFER_PERCENT } from "./ibkr-export.mjs";
+
+mountHeader({ active: "runs" });
 
 let exportPortfolio;
 let exportOrders = [];
@@ -200,15 +203,6 @@ const resetColumnOrderButton = document.querySelector("#resetPortfolioColumnOrde
 const PORTFOLIO_COLUMN_STORAGE_KEY = "ai-stock-scorer-visible-portfolio-columns-v1";
 const PORTFOLIO_COLUMN_ORDER_STORAGE_KEY = "ai-stock-scorer-portfolio-column-order-v1";
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
 function formatNumber(value, maximumFractionDigits = 2) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "--";
@@ -277,14 +271,6 @@ const portfolioTable = new DataTable({
   ],
 });
 
-function ensureHomeButton() {
-  document.querySelectorAll("[data-home-button]").forEach((button) => {
-    button.addEventListener("click", () => {
-      window.location.href = "/";
-    });
-  });
-}
-
 function renderPortfolio(portfolio) {
   exportPortfolio = portfolio;
   exportOrders = draftOrders(portfolio.holdings);
@@ -323,7 +309,6 @@ function loadPortfolio() {
   renderPortfolio(portfolio);
 }
 
-ensureHomeButton();
 try {
   await portfolioTable.initialize();
   loadPortfolio();

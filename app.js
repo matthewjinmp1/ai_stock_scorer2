@@ -1,4 +1,10 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
+import {
+  escapeHtml, fetchJson, formatDate, formatUsd, mountHeader, progress, statusClass, timeAgo,
+} from "./common.js";
+
+// The header's section buttons must exist before the tab wiring below looks them up.
+mountHeader({ tabs: true });
 
 const promptInput = document.querySelector("#promptInput");
 const runNameInput = document.querySelector("#runNameInput");
@@ -61,17 +67,6 @@ let companyPagination = { page: 1, page_size: 100, total: 0, total_pages: 1, off
 let companyRefresh = { at: null, running: false, error: null };
 
 // "3 hours ago", for when the company data was last refreshed.
-function timeAgo(timestamp) {
-  const seconds = Math.max(0, Date.now() / 1000 - timestamp);
-  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
-  for (const [unit, size] of units) {
-    if (seconds >= size) {
-      const count = Math.floor(seconds / size);
-      return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
-    }
-  }
-  return "just now";
-}
 let companiesSearchTimer = null;
 let stockSearchTimer = null;
 let stockLists = [];
@@ -125,30 +120,6 @@ function setRunRows(message, target = runRows) {
 function setRunsStatus(message) {
   runsStatusEl.textContent = message;
   starredRunsStatusEl.textContent = message;
-}
-
-async function fetchJson(url) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || `Could not load ${url}`);
-      return payload;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
 }
 
 const companyTable = new DataTable({
@@ -220,16 +191,63 @@ const updateCompaniesPagination = bindTablePagination({
   },
 });
 
+const RUNS_SORT_KEY = "ai-stock-scorer:runs-sort";
+let allRuns = [];
+let runsSort = { key: "created", direction: "desc" };
+try {
+  const saved = JSON.parse(localStorage.getItem(RUNS_SORT_KEY));
+  if (saved?.key && ["asc", "desc"].includes(saved.direction)) runsSort = saved;
+} catch (_error) { /* keep the default */ }
+
+function runLabel(run) {
+  return run.name || `Run #${run.id}`;
+}
+
+function modelName(modelId) {
+  if (modelId === "subagents") return "AI subagents";
+  const known = availableModels.find((model) => model.id === modelId);
+  return known?.label || String(modelId || "").split("/").pop() || "--";
+}
+
+function createdCell(run) {
+  if (!run.created_at) return "--";
+  return `${escapeHtml(formatDate(run.created_at))}<small>${escapeHtml(timeAgo(run.created_at))}</small>`;
+}
+
+function statusPill(status) {
+  return `<span class="${statusClass(status)}">${escapeHtml(String(status || "").replaceAll("_", " "))}</span>`;
+}
+
+const runSortValues = {
+  run: (run) => run.id,
+  name: (run) => runLabel(run).toLowerCase(),
+  model: (run) => modelName(run.model).toLowerCase(),
+  status: (run) => String(run.status || ""),
+  progress: (run) => (run.company_count ? (run.completed_count + run.failed_count) / run.company_count : 0),
+  cost: (run) => Number(run.cost || 0),
+  created: (run) => run.created_at || 0,
+};
+// A first click on a number or date column shows the biggest or newest first.
+const TEXT_SORTS = new Set(["name", "model", "status"]);
+
 const runColumns = [
-  { key: "run", label: "Run", render: (run) => `#${run.id}` },
-  { key: "name", label: "Name", render: (run) => `<strong>${escapeHtml(run.name || `Run #${run.id}`)}</strong>` },
-  { key: "status", label: "Status", render: (run) => `<span class="${statusClass(run.status)}">${escapeHtml(run.status)}</span>` },
-  { key: "progress", label: "Progress", render: (run) => progress(run) },
-  { key: "cost", label: "Cost", render: (run) => formatCost(run.cost) },
-  { key: "created", label: "Created", render: (run) => formatDate(run.created_at) },
-  { key: "star", label: "Star", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button" type="button" data-star-run="${run.id}" data-starred="${run.starred ? "false" : "true"}" data-run-name="${escapeHtml(run.name || `Run #${run.id}`)}">${run.starred ? "Unstar" : "Star"}</button>` },
-  { key: "rename", label: "Rename", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button" type="button" data-rename-run="${run.id}" data-run-name="${escapeHtml(run.name || `Run #${run.id}`)}">Rename</button>` },
-  { key: "archive", label: "Archive", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button table-action-button-danger" type="button" data-delete-run="${run.id}" data-run-name="${escapeHtml(run.name || `Run #${run.id}`)}">Archive</button>` },
+  {
+    key: "star", label: "Star", headerClass: "table-action-column", cellClass: "table-action-cell",
+    render: (run) => `<button class="star-button${run.starred ? " is-on" : ""}" type="button" data-star-run="${run.id}" data-starred="${run.starred ? "false" : "true"}" data-run-name="${escapeHtml(runLabel(run))}" title="${run.starred ? "Unstar" : "Star"}" aria-label="${run.starred ? "Unstar" : "Star"} ${escapeHtml(runLabel(run))}">${run.starred ? "★" : "☆"}</button>`,
+  },
+  { key: "run", label: "#", sortKey: "run", render: (run) => `#${run.id}` },
+  { key: "name", label: "Name", sortKey: "name", render: (run) => `<strong>${escapeHtml(runLabel(run))}</strong>` },
+  { key: "model", label: "Model", sortKey: "model", render: (run) => escapeHtml(modelName(run.model)) },
+  { key: "status", label: "Status", sortKey: "status", render: (run) => statusPill(run.status) },
+  { key: "progress", label: "Progress", sortKey: "progress", render: (run) => progress(run) },
+  {
+    key: "cost", label: "Cost", sortKey: "cost",
+    // Subagent runs are scored by an AI assistant, so there is no API bill to show.
+    render: (run) => (run.model === "subagents" ? `<span title="Scored by AI assistants; no API cost recorded">—</span>` : formatUsd(run.cost)),
+  },
+  { key: "created", label: "Created", sortKey: "created", render: (run) => createdCell(run) },
+  { key: "rename", label: "Rename", headerClass: "table-action-column", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button" type="button" data-rename-run="${run.id}" data-run-name="${escapeHtml(runLabel(run))}">Rename</button>` },
+  { key: "archive", label: "Archive", headerClass: "table-action-column", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button table-action-button-danger" type="button" data-delete-run="${run.id}" data-run-name="${escapeHtml(runLabel(run))}">Archive</button>` },
 ];
 
 function makeRunTable(table, body) {
@@ -237,6 +255,7 @@ function makeRunTable(table, body) {
     table,
     body,
     columns: runColumns,
+    onSort: setRunsSort,
   });
   controller.setContext({ rowClass: "clickable-row", rowAttributes: (run) => `data-run-id="${run.id}"` });
   return controller;
@@ -244,6 +263,47 @@ function makeRunTable(table, body) {
 
 const savedRunsTable = makeRunTable(document.querySelector("#runsPanel table"), runRows);
 const starredRunsTable = makeRunTable(document.querySelector("#starredRunsPanel table"), starredRunRows);
+const runsSearchInput = document.querySelector("#runsSearchInput");
+const starredRunsSearchInput = document.querySelector("#starredRunsSearchInput");
+
+function setRunsSort(key) {
+  runsSort = runsSort.key === key
+    ? { key, direction: runsSort.direction === "asc" ? "desc" : "asc" }
+    : { key, direction: TEXT_SORTS.has(key) ? "asc" : "desc" };
+  try { localStorage.setItem(RUNS_SORT_KEY, JSON.stringify(runsSort)); } catch (_error) { /* in-memory only */ }
+  renderRunTables();
+}
+
+function visibleRuns(runs, query) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = terms.length
+    ? runs.filter((run) => {
+      const haystack = `#${run.id} ${run.id} ${runLabel(run)} ${modelName(run.model)} ${run.model} ${run.status}`.toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    })
+    : runs;
+  const value = runSortValues[runsSort.key] || runSortValues.created;
+  const sign = runsSort.direction === "asc" ? 1 : -1;
+  return [...matching].sort((a, b) => {
+    const left = value(a);
+    const right = value(b);
+    return (left < right ? -1 : left > right ? 1 : 0) * sign || (b.id - a.id);
+  });
+}
+
+function renderRunTables() {
+  const starred = allRuns.filter((run) => run.starred);
+  for (const [table, runs, input, emptyAll, emptySearch] of [
+    [savedRunsTable, allRuns, runsSearchInput, "No saved scoring runs yet.", "No runs match this search."],
+    [starredRunsTable, starred, starredRunsSearchInput, "No starred runs yet. Star a run with ☆ on the Runs tab.", "No starred runs match this search."],
+  ]) {
+    const query = input?.value || "";
+    table.setSortState(runsSort);
+    table.setRows(visibleRuns(runs, query), { emptyMessage: query.trim() ? emptySearch : emptyAll });
+  }
+}
+runsSearchInput?.addEventListener("input", renderRunTables);
+starredRunsSearchInput?.addEventListener("input", renderRunTables);
 
 const confidenceRunsTable = new DataTable({
   table: document.querySelector(".confidence-table"),
@@ -253,8 +313,8 @@ const confidenceRunsTable = new DataTable({
     { key: "name", label: "Name", render: (run) => `<strong>${escapeHtml(run.name || `Run #${run.id}`)}</strong>` },
     { key: "status", label: "Status", render: (run) => `<span class="${statusClass(run.status)}">${escapeHtml(run.status)}</span>` },
     { key: "progress", label: "Progress", render: (run) => progress(run) },
-    { key: "cost", label: "Cost", render: (run) => formatCost(run.cost) },
-    { key: "created", label: "Created", render: (run) => formatDate(run.created_at) },
+    { key: "cost", label: "Cost", render: (run) => formatUsd(run.cost) },
+    { key: "created", label: "Created", render: (run) => createdCell(run) },
     { key: "pin", label: "Pin", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button confidence-pin-button" type="button" data-pin-confidence-run="${run.id}" ${run.pinned ? "disabled" : ""}>${run.pinned ? "Pinned" : "Pin"}</button>` },
   ],
 });
@@ -458,37 +518,6 @@ function updateUniverseControls() {
   }
 }
 
-function formatDate(timestamp) {
-  if (!timestamp) return "";
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(timestamp * 1000));
-}
-
-function progress(run) {
-  return `${run.completed_count + run.failed_count}/${run.company_count}`;
-}
-
-function statusClass(status) {
-  if (status === "completed") return "pill good";
-  if (status === "failed") return "pill bad";
-  if (status === "running") return "pill live";
-  if (status === "waiting") return "pill wait";
-  return "pill";
-}
-
-function formatCost(value) {
-  const cents = Number(value || 0) * 100;
-  if (!cents) return "0.0000¢";
-  return `${cents.toLocaleString(undefined, {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  })}¢`;
-}
-
 async function confirmCostEstimate({ model, reasoningMode, companyCount, actionLabel }) {
   const query = new URLSearchParams({
     model,
@@ -503,8 +532,8 @@ async function confirmCostEstimate({ model, reasoningMode, companyCount, actionL
   return window.confirm(
     `${actionLabel}\n\n` +
       `Stocks: ${estimate.company_count}\n` +
-      `Estimated cost: ${formatCost(estimate.estimated_cost)}\n` +
-      `Average per stock: ${formatCost(estimate.average_request_cost)}\n\n` +
+      `Estimated cost: ${formatUsd(estimate.estimated_cost)}\n` +
+      `Average per stock: ${formatUsd(estimate.average_request_cost)}\n\n` +
       `${sampleText}\n\nContinue?`
   );
 }
@@ -662,6 +691,8 @@ async function loadModels() {
   modelSelect.value = payload.default;
   renderReasoningModes(payload.default_reasoning_mode);
   maxTokensInput.value = String(payload.default_max_tokens || 200);
+  // Run tables show model names, which are known only now.
+  if (allRuns.length) renderRunTables();
 }
 
 function isSubagentModel(modelId = modelSelect.value) {
@@ -971,27 +1002,13 @@ async function archiveCurrentStockList() {
 }
 
 async function loadRuns() {
-  setRunRows("Loading saved scoring runs...");
-  setRunRows("Loading starred scoring runs...", starredRunRows);
-  const payload = await fetchJson("/api/runs");
-
-  if (!payload.runs.length) {
-    setRunRows("No saved scoring runs yet.");
-    setRunRows("No starred runs yet.", starredRunRows);
-    return;
+  if (!allRuns.length) {
+    setRunRows("Loading saved scoring runs...");
+    setRunRows("Loading starred scoring runs...", starredRunRows);
   }
-
-  renderRunTable(runRows, payload.runs, "No saved scoring runs yet.");
-  renderRunTable(
-    starredRunRows,
-    payload.runs.filter((run) => run.starred),
-    "No starred runs yet. Star a run from the Runs tab."
-  );
-}
-
-function renderRunTable(target, runs, emptyMessage) {
-  const controller = target === starredRunRows ? starredRunsTable : savedRunsTable;
-  controller.setRows(runs, { emptyMessage });
+  const payload = await fetchJson("/api/runs");
+  allRuns = payload.runs || [];
+  renderRunTables();
 }
 
 async function createRun() {

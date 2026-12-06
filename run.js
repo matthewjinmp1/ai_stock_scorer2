@@ -1,4 +1,7 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
+import { escapeHtml, fetchJson, formatUsd, mountHeader, progress, statusClass } from "./common.js";
+
+mountHeader({ active: "runs" });
 
 const params = new URLSearchParams(window.location.search);
 const stopButton = document.querySelector("#stopButton");
@@ -212,7 +215,7 @@ const runResultsTable = new DataTable({
     { key: "total", label: "Total Tokens", sortKey: "totalTokens", render: (result) => formatNumber(result.total_tokens) },
     { key: "budget", label: "Budget Used", sortKey: "tokenBudgetPercent", render: (result) => formatPercent(result.token_budget_used_percent) },
     { key: "time", label: "Time", sortKey: "durationMs", render: (result) => formatCompactSeconds(result.duration_ms) },
-    { key: "cost", label: "Cost", sortKey: "cost", render: (result) => formatCompactCents(result.cost) },
+    { key: "cost", label: "Cost", sortKey: "cost", render: (result) => formatUsd(result.cost) },
     { key: "error", label: "Error", sortKey: "error", cellClass: "error-cell", available: (_context, view) => view === "failed", render: (result) => `<span>${result.error ? escapeHtml(result.error) : ""}</span>` },
     { key: "conclusion", label: "Conclusion", cellClass: "search-cell", available: (_context, view) => view === "ranking", render: (result) => result.conclusion
       ? `<button class="details-link" type="button" data-conclusion-ticker="${escapeHtml(result.ticker)}" aria-expanded="${openConclusionTicker === result.ticker}">${openConclusionTicker === result.ticker ? "Hide" : "Conclusion"}</button>`
@@ -262,7 +265,7 @@ const providerStatsTable = new DataTable({
     },
     { key: "tokens", label: "Total Tokens", render: (row) => formatNumber(row.total_tokens) },
     { key: "reasoning", label: "Reasoning Tokens", render: (row) => formatNumber(row.reasoning_tokens) },
-    { key: "cost", label: "Cost", render: (row) => formatCompactCents(row.cost) },
+    { key: "cost", label: "Cost", render: (row) => formatUsd(row.cost) },
     {
       key: "costPerMillion",
       label: "Cost / 1M Tokens",
@@ -303,73 +306,9 @@ const updateResultsPagination = bindTablePagination({
   },
 });
 
-function ensureHomeLink() {
-  let nav = document.querySelector(".page-nav");
-  const shell = document.querySelector(".shell");
-  if (!nav && shell) {
-    nav = document.createElement("nav");
-    nav.className = "page-nav";
-    nav.setAttribute("aria-label", "Page navigation");
-    shell.prepend(nav);
-  }
-  if (!nav) return;
-
-  const existingHome = document.querySelector("[data-home-button]");
-  if (existingHome) {
-    existingHome.textContent = "Home";
-    existingHome.classList.add("secondary-button");
-    existingHome.classList.add("nav-link");
-    if (existingHome.parentElement !== nav) nav.append(existingHome);
-    if (!existingHome.dataset.navigationBound) {
-      existingHome.addEventListener("click", () => {
-        window.location.href = "/";
-      });
-      existingHome.dataset.navigationBound = "true";
-    }
-    return;
-  }
-
-  const homeButton = document.createElement("button");
-  homeButton.type = "button";
-  homeButton.className = "secondary-button nav-link";
-  homeButton.dataset.homeButton = "";
-  homeButton.textContent = "Home";
-  homeButton.addEventListener("click", () => {
-    window.location.href = "/";
-  });
-  homeButton.dataset.navigationBound = "true";
-  nav.append(homeButton);
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
 function formatScore(score) {
   if (score === null || score === undefined) return "";
   return Number(score).toLocaleString(undefined, { maximumFractionDigits: 4 });
-}
-
-function formatCents(value) {
-  const cents = Number(value || 0) * 100;
-  if (!cents) return "0.0000¢";
-  return `${cents.toLocaleString(undefined, {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  })}¢`;
-}
-
-function formatCompactCents(value) {
-  const cents = Number(value || 0) * 100;
-  return `${cents.toLocaleString(undefined, {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  })}¢`;
 }
 
 function formatCostPerMillion(value) {
@@ -407,13 +346,6 @@ function formatMarketCap(value, fallback = "") {
   }`;
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, { cache: "no-store" });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || `Could not load ${url}`);
-  return payload;
-}
-
 async function confirmCostEstimate({ model, reasoningMode, companyCount, actionLabel }) {
   const query = new URLSearchParams({
     model,
@@ -428,8 +360,8 @@ async function confirmCostEstimate({ model, reasoningMode, companyCount, actionL
   return window.confirm(
     `${actionLabel}\n\n` +
       `Stocks: ${estimate.company_count}\n` +
-      `Estimated cost: ${formatCents(estimate.estimated_cost)}\n` +
-      `Average per stock: ${formatCents(estimate.average_request_cost)}\n\n` +
+      `Estimated cost: ${formatUsd(estimate.estimated_cost)}\n` +
+      `Average per stock: ${formatUsd(estimate.average_request_cost)}\n\n` +
       `${sampleText}\n\nContinue?`
   );
 }
@@ -527,10 +459,6 @@ function restoreScrollPosition() {
   if (!Number.isFinite(y) || y <= 0) return;
 
   window.scrollTo(0, y);
-}
-
-function progress(run) {
-  return `${run.completed_count + run.failed_count}/${run.company_count}`;
 }
 
 function canStop(run) {
@@ -700,19 +628,19 @@ function renderRunStats(run) {
   statQueueCount.textContent = formatNumber(run.queue_count || 0);
   updateEtaState(run);
   renderEta(run);
-  statCost.textContent = formatCents(stats.cost);
-  document.querySelector("#statWastedCost").textContent = formatCents(stats.wasted_cost);
+  // Subagent runs are scored by an AI assistant, so there is no API bill to show.
+  statCost.textContent = run.is_subagent ? "—" : formatUsd(stats.cost);
+  document.querySelector("#statWastedCost").textContent = run.is_subagent ? "—" : formatUsd(stats.wasted_cost);
   const unknownFailedCosts = Number(stats.failed_cost_unknown_count || 0);
   document.querySelector("#statWastedCostNote").textContent =
     "Failed-attempt charges, included in total cost." +
     (unknownFailedCosts ? ` Charges unknown for ${formatNumber(unknownFailedCosts)} failed attempts.` : "");
 
   statTokens.textContent = formatNumber(stats.total_tokens);
-  document.querySelector("#statCostPerMillion").textContent =
-    Number(stats.total_tokens) > 0 && Number.isFinite(Number(stats.cost))
-      ? (Number(stats.cost) / Number(stats.total_tokens) * 1_000_000).toLocaleString(undefined, {
-          style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 4,
-        })
+  document.querySelector("#statCostPerMillion").textContent = run.is_subagent
+    ? "—"
+    : Number(stats.total_tokens) > 0 && Number.isFinite(Number(stats.cost))
+      ? formatUsd(Number(stats.cost) / Number(stats.total_tokens) * 1_000_000)
       : "--";
   statTokenLimit.textContent = formatNumber(run.max_tokens);
   statAverageInputTokens.textContent = formatNumber(stats.average_prompt_tokens);
@@ -1448,6 +1376,23 @@ async function redriveFailedStock(ticker, button) {
   }
 }
 
+const promptToggle = document.querySelector("#promptToggle");
+let promptExpanded = false;
+
+function updatePromptToggle() {
+  runPrompt.classList.toggle("is-clamped", !promptExpanded);
+  // Measure while clamped: the toggle only appears when text is actually cut off.
+  const clipped = runPrompt.scrollHeight > runPrompt.clientHeight + 2;
+  promptToggle.hidden = !promptExpanded && !clipped;
+  promptToggle.textContent = promptExpanded ? "Show less" : "Show full prompt";
+}
+
+promptToggle.addEventListener("click", () => {
+  promptExpanded = !promptExpanded;
+  updatePromptToggle();
+});
+window.addEventListener("resize", () => { if (!promptExpanded) updatePromptToggle(); });
+
 function renderRun(run) {
   currentRun = run;
   manualComparisonSelect.value = run.manual_ranking_id ? String(run.manual_ranking_id) : "";
@@ -1456,7 +1401,13 @@ function renderRun(run) {
     : "";
   runTitle.textContent = run.name || `Run #${run.id}`;
   runPrompt.textContent = run.prompt;
-  runStatus.textContent = `${run.status} ${progress(run)}`;
+  runStatus.textContent = String(run.status || "").replaceAll("_", " ");
+  runStatus.className = statusClass(run.status);
+  runStatus.title = `${progress(run)} stocks done`;
+  if (runPrompt.dataset.prompt !== run.prompt) {
+    runPrompt.dataset.prompt = run.prompt;
+    updatePromptToggle();
+  }
   const page = run.result_page || {
     page: 1,
     total_pages: 1,
@@ -1706,7 +1657,6 @@ if ("EventSource" in window) {
 }
 
 try {
-  ensureHomeLink();
   await runResultsTable.initialize("ranking", { view: "ranking", offset: 0 });
   await runResultsTable.initialize("failed", { view: "failed", offset: 0 });
   await providerStatsTable.initialize("providers");

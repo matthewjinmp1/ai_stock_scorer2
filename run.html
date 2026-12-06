@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
 <script src="/ui-prefs.js"></script>
+    <script src="/theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Stock Score Ranking</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237048e8'/%3E%3Cpath fill='%23fff' d='M16 6l2.4 7.6L26 16l-7.6 2.4L16 26l-2.4-7.6L6 16l7.6-2.4z'/%3E%3C/svg%3E">
@@ -10,28 +11,36 @@
   </head>
   <body>
     <main class="shell run-shell">
-      <nav class="page-nav" aria-label="Page navigation">
-        <button class="secondary-button nav-link" type="button" data-home-button>Home</button>
-      </nav>
-
       <section class="hero compact-hero">
         <div>
-          <p class="eyebrow">Saved Ranking</p>
-          <h1 id="runTitle">Stock Score Ranking</h1>
-          <p id="runPrompt" class="lede"></p>
+          <div class="run-title-row">
+            <h1 id="runTitle">Stock Score Ranking</h1>
+            <span id="runStatus" class="pill">Loading…</span>
+          </div>
+          <p id="runPrompt" class="lede is-clamped"></p>
+          <button id="promptToggle" class="link-button prompt-toggle" type="button" hidden>Show full prompt</button>
         </div>
         <div class="hero-stat">
-          <span id="runStatus">Loading...</span>
           <strong id="runCount">0</strong>
           <small>results</small>
         </div>
       </section>
 
-      <section class="toolbar result-toolbar" aria-label="Ranking controls">
-        <button id="editRunButton" class="secondary-button" type="button">Edit Run</button>
-        <button id="copyRunButton" class="secondary-button" type="button">Copy Run</button>
+      <section class="result-toolbar" aria-label="Ranking controls">
+        <button id="editRunButton" class="secondary-button" type="button">Edit run</button>
+        <button id="copyRunButton" class="secondary-button" type="button">Copy run</button>
         <button id="extendButton" class="secondary-button" type="button">Extend</button>
-        <button id="buildPortfolioButton" class="secondary-button" type="button">Build Portfolio</button>
+        <button id="buildPortfolioButton" class="secondary-button" type="button">Build portfolio</button>
+        <span class="toolbar-spacer"></span>
+        <section class="run-comparison-panel" aria-label="Manual ranking comparison">
+          <label>
+            <span>Compare to</span>
+            <select id="manualComparisonSelect">
+              <option value="">No manual ranking</option>
+            </select>
+          </label>
+          <p id="manualComparisonStatus" class="status" role="status"></p>
+        </section>
         <button id="stopButton" class="danger-button" type="button">Stop</button>
         <button id="deleteButton" class="danger-button" type="button">Archive</button>
       </section>
@@ -119,16 +128,6 @@
       </section>
 
       <p id="status" class="status" role="status"></p>
-
-      <section class="prompt-editor run-comparison-panel" aria-label="Manual ranking comparison">
-        <label>
-          <span>Compare to manual ranking</span>
-          <select id="manualComparisonSelect">
-            <option value="">No manual comparison</option>
-          </select>
-        </label>
-        <p id="manualComparisonStatus" class="status" role="status"></p>
-      </section>
 
       <section class="metric-grid run-metric-grid" aria-label="Run summary">
         <article class="metric-card">
@@ -245,6 +244,7 @@
         <button id="redriveFailedButton" class="secondary-button" type="button">Redrive All</button>
       </section>
 
+      <div class="results-bar">
       <section id="scoreFilterToolbar" class="filter-toolbar" aria-label="Score filters">
         <label>
           <span>Search ranking</span>
@@ -255,8 +255,8 @@
           <input id="scoreTargetInput" type="number" min="0" max="100" step="1" placeholder="87" />
         </label>
         <div class="score-stepper" aria-label="Move between score buckets">
-          <button id="scoreDownButton" class="secondary-button icon-button" type="button" title="Previous lower score">Down</button>
-          <button id="scoreUpButton" class="secondary-button icon-button" type="button" title="Next higher score">Up</button>
+          <button id="scoreDownButton" class="secondary-button icon-button" type="button" title="Previous lower score">↓ Lower</button>
+          <button id="scoreUpButton" class="secondary-button icon-button" type="button" title="Next higher score">↑ Higher</button>
         </div>
         <button id="clearScoreFilterButton" class="secondary-button" type="button">Clear filter</button>
         <p id="filterStatus" class="filter-status">Showing all scores.</p>
@@ -272,6 +272,7 @@
           </div>
         </details>
       </section>
+      </div>
 
       <section id="resultsTableWrap" class="table-wrap" tabindex="0" aria-label="Successful stock score ranking">
         <table class="ranking-table ranking-view">
