@@ -1,4 +1,4 @@
-import { displayReasoningTrace, mountHeader, text } from "./common.js";
+import { displayReasoningTrace, mountHeader, returnToRanking, text, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -74,7 +74,7 @@ function setBackLink() {
 }
 
 els.backLink.addEventListener("click", () => {
-  window.location.href = els.backLink.dataset.navUrl || "/run.html";
+  returnToRanking(els.backLink.dataset.navUrl || "/run.html");
 });
 
 async function loadResponse() {
@@ -134,10 +134,7 @@ responseTabs.forEach((button) => {
   });
 });
 
-if ("EventSource" in window) {
-  const events = new EventSource("/events");
-  events.addEventListener("reload", () => window.location.reload());
-}
+watchForReload();
 
 try {
   await loadResponse();

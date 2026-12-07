@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatUsd, mountHeader, progress, statusClass } from "./common.js";
+import { escapeHtml, fetchJson, formatUsd, mountHeader, progress, statusClass, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -127,6 +127,19 @@ const PROVIDER_COLUMN_STORAGE_KEY = "ai-stock-scorer-visible-provider-columns-v2
 const PROVIDER_COLUMN_ORDER_STORAGE_KEY = "ai-stock-scorer-provider-column-order-v2";
 
 let currentRunId = params.get("id");
+
+// The page's first requests start together (see the end of this file) instead of
+// one after another; each prefetched response is used once.
+const prefetched = new Map();
+function prefetch(url) {
+  prefetched.set(url, fetch(url, { cache: "no-store" }));
+}
+function startupFetch(url, options) {
+  const pending = prefetched.get(url);
+  if (!pending) return fetch(url, options);
+  prefetched.delete(url);
+  return pending;
+}
 let pollTimer = null;
 let etaTimer = null;
 let currentRun = null;
@@ -185,7 +198,7 @@ const runResultsTable = new DataTable({
   statusElement: statusEl,
   onSort: setSort,
   loadPreferences: async (view) => {
-    const response = await fetch(`/api/preferences/run-table-columns?view=${encodeURIComponent(view)}`);
+    const response = await startupFetch(`/api/preferences/run-table-columns?view=${encodeURIComponent(view)}`);
     if (!response.ok) throw new Error("Unable to load table columns.");
     return response.json();
   },
@@ -239,7 +252,7 @@ const providerStatsTable = new DataTable({
   orderStorageKey: PROVIDER_COLUMN_ORDER_STORAGE_KEY,
   statusElement: statusEl,
   loadPreferences: async () => {
-    const response = await fetch("/api/preferences/provider-table-columns");
+    const response = await startupFetch("/api/preferences/provider-table-columns");
     if (!response.ok) throw new Error("Unable to load provider table columns.");
     return response.json();
   },
@@ -535,7 +548,7 @@ function numericScores(run) {
 }
 
 async function loadManualComparisonOptions() {
-  const response = await fetch("/api/manual-rankings", { cache: "no-store" });
+  const response = await startupFetch("/api/manual-rankings", { cache: "no-store" });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "Could not load manual rankings");
   manualRankings = payload.rankings || [];
@@ -1520,6 +1533,20 @@ async function loadCurrentRun() {
     pollTimer = null;
   }
   const sequence = ++loadSequence;
+  const response = await startupFetch(currentRunUrl(), { cache: "no-store" });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "Could not load run");
+  if (sequence !== loadSequence) return;
+  renderRun(payload.run);
+
+  if (payload.run.status === "queued" || payload.run.status === "running" || payload.run.status === "stop_requested") {
+    pollTimer = window.setTimeout(loadCurrentRun, 2500);
+  } else if (payload.run.status === "waiting" && payload.run.is_subagent) {
+    pollTimer = window.setTimeout(loadCurrentRun, 4000);
+  }
+}
+
+function currentRunUrl() {
   const query = new URLSearchParams({
     page: String(currentPage),
     pageSize: "100",
@@ -1531,17 +1558,7 @@ async function loadCurrentRun() {
     query.set("score", String(scoreFilterTarget));
   }
   if (activeResultView === "ranking" && rankingSearchQuery) query.set("q", rankingSearchQuery);
-  const response = await fetch(`/api/runs/${currentRunId}?${query.toString()}`, { cache: "no-store" });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || "Could not load run");
-  if (sequence !== loadSequence) return;
-  renderRun(payload.run);
-
-  if (payload.run.status === "queued" || payload.run.status === "running" || payload.run.status === "stop_requested") {
-    pollTimer = window.setTimeout(loadCurrentRun, 2500);
-  } else if (payload.run.status === "waiting" && payload.run.is_subagent) {
-    pollTimer = window.setTimeout(loadCurrentRun, 4000);
-  }
+  return `/api/runs/${currentRunId}?${query.toString()}`;
 }
 
 function copyCurrentRun() {
@@ -1651,10 +1668,15 @@ resultRows.addEventListener("click", (event) => {
   window.location.href = `${destination.pathname}${destination.search}`;
 });
 
-if ("EventSource" in window) {
-  const events = new EventSource("/events");
-  events.addEventListener("reload", () => window.location.reload());
-}
+watchForReload();
+
+[
+  "/api/preferences/run-table-columns?view=ranking",
+  "/api/preferences/run-table-columns?view=failed",
+  "/api/preferences/provider-table-columns",
+  "/api/manual-rankings",
+].forEach(prefetch);
+if (currentRunId) prefetch(currentRunUrl());
 
 try {
   await runResultsTable.initialize("ranking", { view: "ranking", offset: 0 });

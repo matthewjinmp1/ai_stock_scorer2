@@ -1,7 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import {
-  escapeHtml, fetchJson, formatDate, formatUsd, mountHeader, progress, statusClass, timeAgo,
-} from "./common.js";
+import { escapeHtml, fetchJson, formatDate, formatUsd, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
 
 // The header's section buttons must exist before the tab wiring below looks them up.
 mountHeader({ tabs: true });
@@ -1303,10 +1301,7 @@ window.addEventListener("pageshow", (event) => {
   }
 });
 
-if ("EventSource" in window) {
-  const events = new EventSource("/events");
-  events.addEventListener("reload", () => window.location.reload());
-}
+watchForReload();
 
 try {
   selectHomeTab(editRunId ? "set-run" : activeTabFromHash(), Boolean(editRunId));

@@ -143,3 +143,41 @@ export function displayReasoningTrace(value) {
   if (value === undefined || value === null || value === "") return "";
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
+
+// Reload the page when the server's files change. The stream is closed while the
+// page sits in the back/forward cache, so Back shows the page instantly as it was.
+export function watchForReload() {
+  if (!("EventSource" in window)) return;
+  let events = null;
+  const open = () => {
+    if (events) return;
+    events = new EventSource("/events");
+    events.addEventListener("reload", () => window.location.reload());
+  };
+  const close = () => {
+    if (!events) return;
+    events.close();
+    events = null;
+  };
+  window.addEventListener("pagehide", close);
+  window.addEventListener("pageshow", open);
+  open();
+}
+
+// Go back to the ranking without reloading it when that is where we came from.
+export function returnToRanking(url) {
+  try {
+    const previous = new URL(document.referrer);
+    const target = new URL(url, window.location.origin);
+    if (
+      previous.origin === window.location.origin &&
+      previous.pathname === target.pathname &&
+      previous.searchParams.get("id") === target.searchParams.get("id") &&
+      window.history.length > 1
+    ) {
+      window.history.back();
+      return;
+    }
+  } catch (error) {}
+  window.location.href = url;
+}

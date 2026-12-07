@@ -5090,13 +5090,24 @@ class Handler(SimpleHTTPRequestHandler):
         data = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
+    def send_header(self, keyword, value):
+        if keyword.lower() == "cache-control":
+            self._cache_control_sent = True
+        super().send_header(keyword, value)
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store, max-age=0")
+        # Everything is re-checked on every load ("no-cache"). Unlike "no-store",
+        # this lets the browser keep a page in its back/forward cache, so Back from
+        # a stock shows the ranking instantly. JSON uses "no-cache" too, because
+        # Chrome will not keep a page whose requests were answered "no-store".
+        if not getattr(self, "_cache_control_sent", False):
+            super().send_header("Cache-Control", "no-cache")
+        self._cache_control_sent = False
         super().end_headers()
 
     def read_json(self):
@@ -5298,7 +5309,7 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path == "/events":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
             self.end_headers()
 
