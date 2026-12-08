@@ -124,7 +124,12 @@ export class DataTable {
     try {
       const stored = JSON.parse(localStorage.getItem(this.storageName(this.storageKey, scope)));
       const valid = Array.isArray(stored) ? stored.filter((key) => allKeys.includes(key)) : [];
-      if (valid.length) visible = valid;
+      if (valid.length) {
+        // A column added since the saved order was written starts visible.
+        const savedOrder = JSON.parse(localStorage.getItem(this.storageName(this.orderStorageKey, scope)));
+        const added = Array.isArray(savedOrder) ? visible.filter((key) => !savedOrder.includes(key)) : [];
+        visible = [...valid, ...added];
+      }
     } catch (_error) {
       // Defaults remain available when storage is blocked or malformed.
     }

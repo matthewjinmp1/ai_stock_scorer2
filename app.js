@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatDate, formatUsd, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
+import { escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
 
 // The header's section buttons must exist before the tab wiring below looks them up.
 mountHeader({ tabs: true });
@@ -126,7 +126,7 @@ const companyTable = new DataTable({
   onSort: (key) => {
     companySort = companySort.key === key
       ? { key, direction: companySort.direction === "asc" ? "desc" : "asc" }
-      : { key, direction: ["name", "country"].includes(key) ? "asc" : "desc" };
+      : { key, direction: ["name", "country", "industry"].includes(key) ? "asc" : "desc" };
     companyPagination.page = 1;
     loadCompanies().catch((error) => { companiesStatus.textContent = error.message; });
   },
@@ -144,6 +144,7 @@ const companyTable = new DataTable({
     },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCapValue", render: (company) => escapeHtml(company.marketCap || "--") },
     { key: "price", label: "Price", render: (company) => escapeHtml(company.price || "--") },
+    { key: "industry", label: "Industry", sortKey: "industry", render: (company) => industryCell(company.industry) },
     { key: "country", label: "Country", sortKey: "country", render: (company) => escapeHtml(company.country || "--") },
   ],
 });

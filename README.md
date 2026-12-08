@@ -181,6 +181,25 @@ All US Stocks list. It refuses to save a listing under 90% of the saved one (a s
 short would otherwise delete most companies); add `--force` if the listing really shrank.
 `--pause` sets the seconds between pages (default 1.5).
 
+All US Stocks leaves out tickers with an exchange suffix (such as `.L` or `.ME`): the site
+labels some foreign listings as USA. Runs hide stocks that have left the listing or are such
+foreign listings, name them in a small note, and leave them out of portfolios.
+
+### Industry tags
+
+CompaniesMarketCap has no single industry field; it tags companies with categories
+(Semiconductors, Banks, Software, AI ...), each with its own ranking pages. About once a
+week the server reads every page of the 40 industry categories, 1.5 seconds apart (a few
+hundred requests, several minutes), and saves the tags in `companies.db`, logging to
+`industry_refresh.log`. Nothing is saved unless every category was read. A company can
+have several tags (shown most specific first, broad ones such as Tech and AI last), and many
+smaller companies have none. Runs and the Companies tab show them in an Industry column,
+which can be sorted and searched. To refresh by hand:
+
+```bash
+./fetch_industries_to_db.py
+```
+
 ## Read-only IBKR cash
 
 Install `python3 -m pip install -r requirements.txt`. Keep TWS logged in with

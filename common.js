@@ -181,3 +181,9 @@ export function returnToRanking(url) {
   } catch (error) {}
   window.location.href = url;
 }
+
+// Industry tags from CompaniesMarketCap, most specific first; full list on hover.
+export function industryCell(industry) {
+  if (!industry) return "--";
+  return `<span class="industry-cell" title="${escapeHtml(industry)}">${escapeHtml(industry)}</span>`;
+}

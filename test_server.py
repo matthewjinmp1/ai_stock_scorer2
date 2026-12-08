@@ -231,7 +231,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_price_chart_before_details(self):
@@ -249,7 +249,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_dashboard_before_details(self):
@@ -270,7 +270,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_version_7_ranking_columns_add_conclusion_before_search(self):
@@ -286,7 +286,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "model", "conclusion", "search", "time"],
+            ["score", "company", "industry", "model", "conclusion", "search", "time"],
         )
 
     def test_saved_column_order_places_new_column_after_its_default_neighbour(self):
@@ -316,10 +316,9 @@ class AppPreferenceTests(ServerTestCase):
                     ),
                 )
                 connection.commit()
-            self.assertEqual(
-                server.get_run_table_columns_preference(view),
-                ["score", "company", "marketCap", "model", "time"],
-            )
+            # Ranking also gains Industry (version 10); the failed view does not.
+            expected = ["score", "company", "marketCap", "industry", "model", "time"] if view == "ranking" else ["score", "company", "marketCap", "model", "time"]
+            self.assertEqual(server.get_run_table_columns_preference(view), expected)
 
     def test_run_results_show_model_and_sort_by_it(self):
         run_id = server.create_scoring_run("Model column", "Score COMPANY", MODEL, company_count=2)
@@ -2410,6 +2409,73 @@ class SubagentRunTests(ServerTestCase):
             self.assertEqual(len(server.get_pending_run_companies(run_id)["pending"]), 2)
             self.assertEqual(start_worker.call_count, 0)
 
+
+
+class IndustryTests(ServerTestCase):
+    def save_tags(self, tags):
+        import fetch_industries_to_db
+        with self.connect() as connection:
+            fetch_industries_to_db.save(connection, tags, fetched_at=100)
+
+    def test_category_page_tickers_drop_the_rank_badge(self):
+        import fetch_industries_to_db
+        page = (
+            '<div class="company-code"><span class="rank">1</span>NVDA</div>'
+            '<div class="company-code"><span class="rank">2</span>005930.KS</div>'
+            '<div class="company-code"><span class="rank">3</span>BRK-B</div>'
+        )
+        self.assertEqual(fetch_industries_to_db.parse_category_tickers(page), ["NVDA", "005930.KS", "BRK-B"])
+
+    def test_industries_list_specific_tags_first_and_broad_ones_last(self):
+        self.save_tags({
+            "tech": ("Tech", ["AAA", "BBB", "CCC", "DDD"]),
+            "semiconductors": ("Semiconductors", ["AAA", "BBB"]),
+            "software": ("Software", ["AAA"]),
+            "banks": ("Banks", ["CCC"]),
+        })
+        with self.connect() as connection:
+            industries = server.industries_for_tickers(connection, ["AAA", "BBB", "CCC", "ZZZ"])
+        self.assertEqual(industries, {
+            "AAA": "Software, Semiconductors, Tech",
+            "BBB": "Semiconductors, Tech",
+            "CCC": "Banks, Tech",
+        })
+        self.assertFalse(server.industry_refresh_due(now=100 + 86400))
+        self.assertTrue(server.industry_refresh_due(now=100 + 8 * 86400))
+
+    def test_runs_and_companies_show_search_and_sort_by_industry(self):
+        self.save_tags({"banks": ("Banks", ["BBB"]), "software": ("Software", ["AAA"])})
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Industry test", "Evaluate COMPANY and output score: xx", "subagents", company_count=3
+            )
+            server.record_subagent_results(
+                run_id,
+                [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}, {"ticker": "CCC", "score": 50}],
+                default_model="claude-haiku-5-5",
+            )
+        run = server.get_run(run_id)
+        self.assertEqual({r["ticker"]: r["industry"] for r in run["results"]}, {"AAA": "Software", "BBB": "Banks", "CCC": ""})
+        self.assertEqual([r["ticker"] for r in server.paginated_run(run_id, query="bank")["results"]], ["BBB"])
+        by_industry = server.paginated_run(run_id, sort_key="industry", direction="asc")["results"]
+        self.assertEqual([r["ticker"] for r in by_industry], ["BBB", "AAA", "CCC"])
+
+        companies = server.paginated_companies(sort_key="industry", direction="asc")["companies"]
+        self.assertEqual([(c["ticker"], c["industry"]) for c in companies], [("BBB", "Banks"), ("AAA", "Software"), ("CCC", "")])
+        self.assertEqual([c["ticker"] for c in server.paginated_companies(query="softw")["companies"]], ["AAA"])
+
+    def test_saved_ranking_columns_gain_the_industry_column(self):
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, 0)",
+                (server.RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"],
+                 json.dumps({"version": 9, "columns": ["score", "company", "marketCap", "model"]})),
+            )
+            connection.commit()
+        self.assertEqual(
+            server.get_run_table_columns_preference("ranking"),
+            ["score", "company", "marketCap", "industry", "model"],
+        )
 
 
 class StaticFileTests(unittest.TestCase):

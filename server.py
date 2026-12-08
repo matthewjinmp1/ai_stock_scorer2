@@ -205,6 +205,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "confidence",
     "company",
     "marketCap",
+    "industry",
     "model",
     "input",
     "response",
@@ -977,11 +978,83 @@ def refresh_companies():
         _company_refresh["running"] = False
 
 
+# Weekly industry tags: every page of CompaniesMarketCap's ~40 category rankings,
+# 1.5 s apart (a few hundred requests, several minutes), only when a week has passed.
+INDUSTRY_REFRESH_DAYS = 7
+INDUSTRY_REFRESH_LOG_PATH = ROOT / "industry_refresh.log"
+_industry_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+# Broad or thematic tags go after the industry itself (NVIDIA: Semiconductors ... Tech).
+BROAD_INDUSTRY_CATEGORIES = ("tech", "artificial-intelligence", "autonomous-driving", "internet")
+_BROAD_ORDER = "CASE WHEN industry_categories.category IN ({}) THEN 1 ELSE 0 END".format(
+    ", ".join(f"'{category}'" for category in BROAD_INDUSTRY_CATEGORIES)
+)
+
+
+def industry_refresh_due(now=None):
+    try:
+        with db_connect() as connection:
+            fetched = connection.execute("SELECT MAX(fetched_at) FROM industry_categories").fetchone()[0]
+    except sqlite3.Error:
+        fetched = None
+    return fetched is None or fetched < (now or time.time()) - INDUSTRY_REFRESH_DAYS * 86400
+
+
+def refresh_industries():
+    _industry_refresh.update(running=True, last_attempt=time.time())
+    try:
+        with open(INDUSTRY_REFRESH_LOG_PATH, "a") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} weekly industry refresh\n")
+            log.flush()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "fetch_industries_to_db.py")],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3 * 3600,
+            )
+        _industry_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see industry_refresh.log"
+    except (OSError, subprocess.SubprocessError) as exc:
+        _industry_refresh["error"] = str(exc)
+    finally:
+        _industry_refresh["running"] = False
+
+
+def industries_for_tickers(connection, tickers=None, run_id=None):
+    """{ticker: "Semiconductors, Tech Hardware, ..."}: specific industries first
+    (smallest category first), broad ones last. Limited to a run's or the given tickers."""
+    where, parameters = "", []
+    if run_id is not None:
+        where = "WHERE company_industries.ticker IN (SELECT ticker FROM scoring_results WHERE run_id = ?)"
+        parameters = [run_id]
+    elif tickers is not None:
+        tickers = list(tickers)
+        if not tickers:
+            return {}
+        where = f"WHERE company_industries.ticker IN ({', '.join('?' for _ in tickers)})"
+        parameters = tickers
+    try:
+        rows = connection.execute(
+            f"""
+            SELECT company_industries.ticker, industry_categories.label
+            FROM company_industries
+            JOIN industry_categories ON industry_categories.category = company_industries.category
+            {where}
+            ORDER BY {_BROAD_ORDER}, industry_categories.company_count, industry_categories.label
+            """,
+            parameters,
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    labels = {}
+    for ticker, label in rows:
+        labels.setdefault(ticker, []).append(label)
+    return {ticker: ", ".join(values) for ticker, values in labels.items()}
+
+
 def company_refresh_loop():
     while True:
         try:
             if company_refresh_due() and time.time() - _company_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_companies()
+            if industry_refresh_due() and time.time() - _industry_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_industries()
         except Exception as exc:  # keep the loop alive; the next check tries again
             _company_refresh["error"] = str(exc)
         time.sleep(COMPANY_REFRESH_CHECK_SECONDS)
@@ -1021,6 +1094,17 @@ def db_connect():
 
 def ensure_scoring_schema():
     with db_connect() as connection:
+        # Industry tags (filled weekly by fetch_industries_to_db.py).
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS industry_categories (
+                category TEXT PRIMARY KEY, label TEXT NOT NULL,
+                company_count INTEGER NOT NULL, fetched_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS company_industries (
+                ticker TEXT NOT NULL, category TEXT NOT NULL, PRIMARY KEY (ticker, category));
+            CREATE INDEX IF NOT EXISTS company_industries_category ON company_industries(category);
+            """
+        )
         connection.execute("""CREATE TABLE IF NOT EXISTS scoring_progress (
             run_id INTEGER NOT NULL, ticker TEXT NOT NULL, payload TEXT NOT NULL,
             PRIMARY KEY(run_id, ticker))""")
@@ -1356,6 +1440,11 @@ def get_run_table_columns_preference(view="ranking"):
             after = next((key for key in ("marketCap", "company") if key in valid_columns), None)
             valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "model")
         migrated = True
+    if stored_version < 10:
+        if preference_key == RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"] and "industry" not in valid_columns:
+            after = next((key for key in ("marketCap", "company") if key in valid_columns), None)
+            valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "industry")
+        migrated = True
     if migrated:
         save_run_table_columns_preference(valid_columns, view)
     elif valid_columns:
@@ -1390,7 +1479,7 @@ def save_run_table_columns_preference(columns, view="ranking"):
             """,
             (
                 preference_key,
-                json.dumps({"version": 9, "columns": selected_columns}),
+                json.dumps({"version": 10, "columns": selected_columns}),
                 int(time.time()),
             ),
         )
@@ -1615,14 +1704,20 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
         "name": "name COLLATE NOCASE",
         "marketCapValue": "market_cap_value",
         "country": "country COLLATE NOCASE",
+        "industry": "first_industry IS NULL, first_industry COLLATE NOCASE",
     }
     sort_column = sort_columns.get(sort_key, "rank")
     where_parts = ["1 = 1"]
     parameters = []
     if query:
-        where_parts.append("(name LIKE ? COLLATE NOCASE OR ticker LIKE ? COLLATE NOCASE)")
+        where_parts.append(
+            """(name LIKE ? COLLATE NOCASE OR ticker LIKE ? COLLATE NOCASE
+                OR ticker IN (SELECT company_industries.ticker FROM company_industries
+                              JOIN industry_categories ON industry_categories.category = company_industries.category
+                              WHERE industry_categories.label LIKE ? COLLATE NOCASE))"""
+        )
         match = f"%{query}%"
-        parameters.extend([match, match])
+        parameters.extend([match, match, match])
     if country == "US":
         where_parts.append("country IN (?, ?)")
         parameters.extend(["USA", "United States"])
@@ -1638,7 +1733,12 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
         offset = (page - 1) * page_size
         rows = connection.execute(
             f"""
-            SELECT ticker, rank, name, market_cap, market_cap_value, price, today, country, logo
+            SELECT ticker, rank, name, market_cap, market_cap_value, price, today, country, logo,
+                   (SELECT industry_categories.label FROM company_industries
+                    JOIN industry_categories ON industry_categories.category = company_industries.category
+                    WHERE company_industries.ticker = companies.ticker
+                    ORDER BY {_BROAD_ORDER}, industry_categories.company_count, industry_categories.label
+                    LIMIT 1) AS first_industry
             FROM companies
             WHERE {where_clause}
             ORDER BY {sort_column} {direction}, rank ASC
@@ -1646,8 +1746,12 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
             """,
             [*parameters, page_size, offset],
         ).fetchall()
+        industries = industries_for_tickers(connection, [row["ticker"] for row in rows])
+    companies = [row_to_company(row) for row in rows]
+    for company in companies:
+        company["industry"] = industries.get(company["ticker"], "")
     return {
-        "companies": [row_to_company(row) for row in rows],
+        "companies": companies,
         "pagination": {
             "universe_total": universe_total,
             "page": page,
@@ -2693,6 +2797,7 @@ def get_run(run_id, include_raw_response=True):
         ).fetchall()
         logos = {row["ticker"]: row["logo"] for row in logo_rows}
         hidden = hidden_run_tickers(connection, run_id)
+        industries = industries_for_tickers(connection, run_id=run_id)
     result_stats = ai_request_stats_by_ticker(run_id)
     current_confidence_run_id = pinned_confidence_run_id()
     current_confidence_scores = confidence_scores_for_run(current_confidence_run_id)
@@ -2717,6 +2822,7 @@ def get_run(run_id, include_raw_response=True):
         result["duration_ms"] = stats.get("duration_ms")
         result["cost"] = stats.get("cost", 0)
         result["logo"] = logos.get(result["ticker"], "")
+        result["industry"] = industries.get(result["ticker"], "")
         result["confidence_score"] = current_confidence_scores.get((result["ticker"] or "").upper())
         payload["results"].append(result)
     add_score_percentiles(payload["results"])
@@ -3018,6 +3124,7 @@ def _run_result_sort_value(result, key):
         "confidence": result.get("confidence_score"),
         "company": f"{result.get('company_name') or ''} {result.get('ticker') or ''}".lower(),
         "marketCap": result.get("market_cap_value"),
+        "industry": (result.get("industry") or "").lower(),
         "model": (result.get("model") or "").lower(),
         "inputTokens": result.get("prompt_tokens"),
         "responseTokens": result.get("response_tokens"),
@@ -3121,7 +3228,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     if query:
         rows = [
             result for result in rows
-            if query in f"{result.get('company_name') or ''} {result.get('ticker') or ''}".lower()
+            if query in f"{result.get('company_name') or ''} {result.get('ticker') or ''} {result.get('industry') or ''}".lower()
         ]
 
     reverse = str(direction).lower() == "desc"
