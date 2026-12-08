@@ -38,6 +38,7 @@ const runTitle = document.querySelector("#runTitle");
 const runPrompt = document.querySelector("#runPrompt");
 const runStatus = document.querySelector("#runStatus");
 const runCount = document.querySelector("#runCount");
+const runHidden = document.querySelector("#runHidden");
 const statusEl = document.querySelector("#status");
 const resultRows = document.querySelector("#resultRows");
 const statModel = document.querySelector("#statModel");
@@ -1433,6 +1434,10 @@ function renderRun(run) {
   };
   currentPage = page.page;
   runCount.textContent = String((page.counts?.ranking || 0) + (page.counts?.failed || 0));
+  const hiddenTickers = run.hidden_tickers || [];
+  runHidden.hidden = !hiddenTickers.length;
+  runHidden.textContent = `${hiddenTickers.length} hidden: ${hiddenTickers.join(", ")}`;
+  runHidden.title = "No longer listed, or listed only on a foreign exchange. Left out of rankings, stats and portfolios.";
   updateResultsPagination({ page: page.page, totalPages: page.total_pages });
   statusEl.textContent = run.error || "";
   renderRunStats(run);

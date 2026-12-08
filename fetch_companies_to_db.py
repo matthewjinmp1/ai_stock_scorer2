@@ -161,6 +161,9 @@ def sync_us_stock_list(connection, fetched_at, list_name="All US Stocks"):
                 SELECT ticker
                 FROM companies
                 WHERE fetched_at = ? AND country = 'USA'
+                  -- A suffix such as .L or .ME marks a foreign-exchange listing the
+                  -- source labels as US (US share classes use a dash, e.g. BRK-B).
+                  AND INSTR(ticker, '.') = 0
                 ORDER BY rank
                 """,
                 (fetched_at,),

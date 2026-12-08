@@ -1055,6 +1055,25 @@ class PromptAndParsingTests(ServerTestCase):
         self.assertEqual(stock_list["name"], "All US Stocks")
         self.assertEqual([company["ticker"] for company in stock_list["companies"]], ["AAA", "BBB"])
 
+    def test_us_stock_list_skips_foreign_exchange_listings_labeled_us(self):
+        with self.connect() as connection:
+            fetched_at = connection.execute("SELECT MAX(fetched_at) FROM companies").fetchone()[0]
+            connection.execute(
+                """INSERT INTO companies VALUES ('OZON.ME', 4, 'Ozon', '$ 9.52 B', 9520000000,
+                   '$42', '0.0%', 'USA', '', 'test', ?, ?)""",
+                (fetched_at, fetched_at),
+            )
+            connection.execute(
+                """INSERT INTO companies VALUES ('BRK-B', 5, 'Berkshire Hathaway', '$ 1.2 T', 1200000000000,
+                   '$500', '0.0%', 'USA', '', 'test', ?, ?)""",
+                (fetched_at, fetched_at),
+            )
+            connection.commit()
+            result = sync_us_stock_list(connection, fetched_at)
+
+        stock_list = server.get_stock_list(result["list_id"])
+        self.assertEqual([company["ticker"] for company in stock_list["companies"]], ["AAA", "BBB", "BRK-B"])
+
     def test_prompt_for_company_includes_name_and_ticker(self):
         prompt = server.prompt_for_company(
             "Rate COMPANY from 0 to 100",
@@ -2277,6 +2296,37 @@ class SubagentRunTests(ServerTestCase):
             )
             # Older fetch time, as after a daily top-2,000 refresh: still a current company.
             connection.commit()
+
+    def test_delisted_and_foreign_listed_stocks_are_hidden_from_runs_and_portfolios(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Hidden stocks test", "Evaluate COMPANY and output score: xx", "subagents", company_count=3
+            )
+            server.record_subagent_results(
+                run_id,
+                [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}, {"ticker": "CCC", "score": 50}],
+                default_model="claude-haiku-5-5",
+            )
+        with self.connect() as connection:
+            # AAA is delisted; BBB turns out to be a London listing the source labels US.
+            connection.execute("DELETE FROM companies WHERE ticker = 'AAA'")
+            connection.execute("UPDATE companies SET ticker = 'BBB.L' WHERE ticker = 'BBB'")
+            connection.execute("UPDATE scoring_results SET ticker = 'BBB.L' WHERE ticker = 'BBB'")
+            connection.execute("UPDATE scoring_run_companies SET ticker = 'BBB.L' WHERE ticker = 'BBB'")
+            connection.commit()
+
+        # A small company table is not a full listing, so a missing ticker proves nothing.
+        self.assertEqual(server.get_run(run_id)["hidden_tickers"], ["BBB.L"])
+
+        with mock.patch.object(server, "MIN_LISTED_COMPANIES", 1):
+            run = server.get_run(run_id)
+            self.assertEqual(run["hidden_tickers"], ["AAA", "BBB.L"])
+            self.assertEqual([result["ticker"] for result in run["results"]], ["CCC"])
+            page = server.paginated_run(run_id)
+            self.assertEqual(page["result_page"]["counts"], {"ranking": 1, "failed": 0, "queued": 0, "running": 0})
+            self.assertEqual(page["score_stats"]["average"], 50)
+            portfolio = server.calculate_portfolio(run_id, "Hidden", 1, 0, 1)
+            self.assertEqual([holding["ticker"] for holding in portfolio["holdings"]], ["CCC"])
 
     def test_extend_keeps_scored_stock_that_left_company_listing(self):
         with mock.patch.object(server, "start_scoring_worker_process") as start_worker:

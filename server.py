@@ -35,6 +35,8 @@ IBKR_EXPORT_DIR = Path.home() / "Jts"
 IBKR_LIMIT_BUFFER_PERCENT = 5
 SOURCE_URL = "https://companiesmarketcap.com/"
 COMPANY_UNIVERSE_LIMIT = 2000
+# A company table smaller than this is not a full listing, so missing tickers prove nothing.
+MIN_LISTED_COMPANIES = 5000
 COMPANIESMARKETCAP_PAGE_SIZE = 100
 CACHE_SECONDS = 60 * 15
 DB_PATH = ROOT / "companies.db"
@@ -1997,6 +1999,26 @@ def snapshot_run_companies(connection, run_id, companies):
     )
 
 
+def hidden_run_tickers(connection, run_id):
+    """Scored stocks a run no longer shows (nor puts in portfolios): ones that have left
+    the company listing (delisted or acquired, e.g. WBD) and foreign-exchange listings
+    the source labels as US (e.g. OZON.ME). Listed tickers are only trusted once a
+    full listing has been saved, so a missing or partial company table hides nothing."""
+    listed = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+    rows = connection.execute(
+        """
+        SELECT scoring_results.ticker
+        FROM scoring_results
+        LEFT JOIN companies ON companies.ticker = scoring_results.ticker
+        WHERE scoring_results.run_id = ?
+          AND ((companies.ticker IS NULL AND ? >= ?)
+               OR (companies.country = 'USA' AND INSTR(companies.ticker, '.') > 0))
+        """,
+        (run_id, listed, MIN_LISTED_COMPANIES),
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def scoring_companies_for_run(run_id, listed_only=False):
     """The run's stocks in order. A stock that has dropped off the company
     listing stays in the run if it was already scored here (its saved result
@@ -2670,6 +2692,7 @@ def get_run(run_id, include_raw_response=True):
             (run_id,),
         ).fetchall()
         logos = {row["ticker"]: row["logo"] for row in logo_rows}
+        hidden = hidden_run_tickers(connection, run_id)
     result_stats = ai_request_stats_by_ticker(run_id)
     current_confidence_run_id = pinned_confidence_run_id()
     current_confidence_scores = confidence_scores_for_run(current_confidence_run_id)
@@ -2678,8 +2701,11 @@ def get_run(run_id, include_raw_response=True):
     payload["low_cost_mode"] = bool(payload.get("low_cost_mode"))
     payload["response_cache_enabled"] = bool(payload["response_cache_enabled"])
     payload["results"] = []
+    payload["hidden_tickers"] = sorted(hidden)
     for row in results:
         result = dict(row)
+        if result["ticker"] in hidden:
+            continue
         stats = result_stats.get((result["ticker"] or "").upper(), {})
         result["total_tokens"] = stats.get("total_tokens", 0)
         result["prompt_tokens"] = stats.get("prompt_tokens", 0)
@@ -2782,6 +2808,8 @@ def calculate_portfolio(
             """,
             (run_id,),
         ).fetchall()
+        hidden = hidden_run_tickers(connection, run_id)
+        rows = [row for row in rows if row["ticker"] not in hidden]
         if not rows:
             raise ValueError("This run has no successful scores with market-cap data.")
         if market_cap_limit > len(rows):
@@ -3038,7 +3066,8 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
 
     queued = []
     if payload["status"] in ("waiting", "queued", "running", "stop_requested"):
-        completed = {result["ticker"] for result in payload["results"]}
+        hidden = set(payload.get("hidden_tickers") or [])
+        completed = {result["ticker"] for result in payload["results"]} | hidden
         with db_connect() as connection:
             pending = {row[0] for row in connection.execute(
                 "SELECT ticker FROM scoring_pending WHERE run_id = ?", (run_id,)
@@ -3057,6 +3086,8 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
             if len(old_failures | missing) == payload["queue_count"]:
                 pending = old_failures
         for company in companies:
+            if company["ticker"] in hidden:
+                continue
             if company["ticker"] not in completed or company["ticker"] in pending:
                 queued.append({**company, "company_name": company["name"], "scoreRank": len(queued) + 1, "progress": progress.get(company["ticker"])})
 
