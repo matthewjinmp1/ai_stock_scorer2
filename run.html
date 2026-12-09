@@ -259,6 +259,9 @@
           <button id="scoreDownButton" class="secondary-button icon-button" type="button" title="Previous lower score">↓ Lower</button>
           <button id="scoreUpButton" class="secondary-button icon-button" type="button" title="Next higher score">↑ Higher</button>
         </div>
+        <label id="latestBatchToggle" class="run-toggle-control batch-toggle" hidden title="Show only the stocks added by the run's most recent batch (the last Extend, or the first set if it was never extended). Ranks stay ranks in the whole run.">
+          <input id="latestBatchInput" type="checkbox" /><span>Latest batch only <small id="latestBatchInfo" class="batch-info"></small></span>
+        </label>
         <button id="clearScoreFilterButton" class="secondary-button" type="button">Clear filter</button>
         <p id="filterStatus" class="filter-status">Showing all scores.</p>
       </section>

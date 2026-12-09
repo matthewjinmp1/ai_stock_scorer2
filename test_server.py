@@ -2411,6 +2411,66 @@ class SubagentRunTests(ServerTestCase):
 
 
 
+class RunBatchTests(ServerTestCase):
+    def make_extended_run(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Batch test", "Evaluate COMPANY and output score: xx", "subagents", company_count=2,
+            )
+            server.record_subagent_results(
+                run_id, [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}],
+                default_model="claude-haiku-5-5",
+            )
+            server.extend_scoring_run(run_id, 3)
+            server.record_subagent_results(
+                run_id, [{"ticker": "CCC", "score": 65}], default_model="claude-haiku-5-5",
+            )
+        return run_id
+
+    def test_latest_batch_filter_shows_extension_with_whole_run_rank(self):
+        run_id = self.make_extended_run()
+        page = server.paginated_run(run_id, batch="latest")
+        self.assertEqual([(r["ticker"], r["scoreRank"]) for r in page["results"]], [("CCC", 2)])
+        self.assertEqual(page["result_page"]["counts"]["ranking"], 1)
+        self.assertEqual(page["result_page"]["counts_all"]["ranking"], 3)
+        self.assertEqual(page["score_stats"]["average"], 65)
+        batch = page["latest_batch"]
+        self.assertEqual((batch["start"], batch["count"], batch["batches"], batch["active"]), (2, 1, 2, True))
+        everything = server.paginated_run(run_id)
+        self.assertFalse(everything["latest_batch"]["active"])
+        self.assertEqual(len(everything["results"]), 3)
+
+    def test_single_batch_run_ignores_filter(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "One batch", "Evaluate COMPANY and output score: xx", "subagents", company_count=2,
+            )
+            server.record_subagent_results(
+                run_id, [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}],
+                default_model="claude-haiku-5-5",
+            )
+        page = server.paginated_run(run_id, batch="latest")
+        self.assertEqual(page["latest_batch"]["batches"], 1)
+        self.assertFalse(page["latest_batch"]["active"])
+        self.assertEqual(len(page["results"]), 2)
+
+    def test_older_runs_split_batches_where_scoring_paused(self):
+        run_id = self.make_extended_run()
+        day = 86400
+        with self.connect() as connection:
+            connection.execute("DELETE FROM scoring_run_batches WHERE run_id = ?", (run_id,))
+            # AAA was re-scored after CCC; that must not make AAA its own batch.
+            for ticker, at in (("AAA", 1000 + 3 * day), ("BBB", 1010), ("CCC", 1000 + 2 * day)):
+                connection.execute(
+                    "UPDATE scoring_results SET created_at = ? WHERE run_id = ? AND ticker = ?",
+                    (at, run_id, ticker),
+                )
+            connection.commit()
+            batch = server.latest_run_batch(connection, run_id)
+        self.assertEqual((batch["start"], batch["count"], batch["batches"]), (2, 1, 2))
+        self.assertEqual(batch["tickers"], ["CCC"])
+
+
 class IndustryTests(ServerTestCase):
     def save_tags(self, tags):
         import fetch_industries_to_db

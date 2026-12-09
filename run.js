@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, statusClass, watchForReload } from "./common.js";
+import { escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -155,6 +155,9 @@ let sortState = {
 let scoreFilterTarget =
   params.has("score") && Number.isFinite(Number(params.get("score"))) ? Number(params.get("score")) : null;
 let rankingSearchQuery = (params.get("q") || "").trim();
+// "Latest batch only" is remembered (and synced) like other view choices; it applies to every run.
+const LATEST_BATCH_KEY = "run-latest-batch-only";
+let latestBatchOnly = (() => { try { return localStorage.getItem(LATEST_BATCH_KEY) === "1"; } catch (_error) { return false; } })();
 let matchedScore = null;
 let restoredScroll = false;
 let activeResultView = RESULT_VIEWS.has(params.get("tab")) ? params.get("tab") : "ranking";
@@ -916,7 +919,30 @@ function scoreFilterLabel() {
   else if (matchedScore === null) scoreLabel = `No completed scores available near ${scoreFilterTarget}.`;
   else if (matchedScore === scoreFilterTarget) scoreLabel = `Showing scores equal to ${matchedScore}.`;
   else scoreLabel = `Closest score to ${scoreFilterTarget} is ${matchedScore}. Showing score ${matchedScore}.`;
-  return rankingSearchQuery ? `${scoreLabel} Matching "${rankingSearchQuery}".` : scoreLabel;
+  const batch = currentRun?.latest_batch;
+  const batchLabel = batch?.active ? `Latest batch only (${batch.count.toLocaleString()} stocks). ` : "";
+  return batchLabel + (rankingSearchQuery ? `${scoreLabel} Matching "${rankingSearchQuery}".` : scoreLabel);
+}
+
+function renderLatestBatchToggle(run) {
+  const batch = run.latest_batch;
+  const toggle = document.querySelector("#latestBatchToggle");
+  toggle.hidden = !batch || batch.batches < 2;
+  document.querySelector("#latestBatchInput").checked = latestBatchOnly;
+  if (toggle.hidden) return;
+  const when = batch.added_at ? `, ${timeAgo(batch.added_at)}` : "";
+  document.querySelector("#latestBatchInfo").textContent = `${batch.count.toLocaleString()} stocks${when}`;
+}
+
+function setLatestBatchOnly(on) {
+  latestBatchOnly = on;
+  try {
+    if (on) localStorage.setItem(LATEST_BATCH_KEY, "1");
+    else localStorage.removeItem(LATEST_BATCH_KEY);
+  } catch (_error) { /* in-memory only */ }
+  currentPage = 1;
+  saveRunViewState();
+  if (currentRun) loadCurrentRun();
 }
 
 function updateRankingSearch() {
@@ -1434,7 +1460,9 @@ function renderRun(run) {
     },
   };
   currentPage = page.page;
-  runCount.textContent = String((page.counts?.ranking || 0) + (page.counts?.failed || 0));
+  const runCounts = page.counts_all || page.counts;
+  runCount.textContent = String((runCounts?.ranking || 0) + (runCounts?.failed || 0));
+  renderLatestBatchToggle(run);
   const hiddenTickers = run.hidden_tickers || [];
   runHidden.hidden = !hiddenTickers.length;
   runHidden.textContent = `${hiddenTickers.length} hidden: ${hiddenTickers.join(", ")}`;
@@ -1448,7 +1476,7 @@ function renderRun(run) {
   if (subagentBanner) {
     subagentBanner.hidden = !showSubagentBanner;
     if (showSubagentBanner) {
-      const remaining = Math.max(0, Number(run.company_count || 0) - ((page.counts?.ranking || 0) + (page.counts?.failed || 0)));
+      const remaining = Math.max(0, Number(run.company_count || 0) - ((runCounts?.ranking || 0) + (runCounts?.failed || 0)));
       subagentBannerText.textContent = `${remaining.toLocaleString()} of ${Number(run.company_count || 0).toLocaleString()} stocks left to score. Nothing runs until you tell your AI assistant: "fill in stock scorer run #${run.id}".`;
     }
   }
@@ -1457,8 +1485,8 @@ function renderRun(run) {
   editRunButton.disabled = false;
   copyRunButton.disabled = false;
   extendButton.disabled = canStop(run) || Number(run.extension_limit || 0) <= Number(run.company_count || 0);
-  buildPortfolioButton.disabled = canStop(run) || !(page.counts?.ranking || 0);
-  redriveFailedButton.disabled = run.status === "stop_requested" || !(page.counts?.failed || 0);
+  buildPortfolioButton.disabled = canStop(run) || !(runCounts?.ranking || 0);
+  redriveFailedButton.disabled = run.status === "stop_requested" || !(runCounts?.failed || 0);
   deleteButton.disabled = false;
 
   if (["queued", "running"].includes(activeResultView)) {
@@ -1564,6 +1592,7 @@ function currentRunUrl() {
     query.set("score", String(scoreFilterTarget));
   }
   if (activeResultView === "ranking" && rankingSearchQuery) query.set("q", rankingSearchQuery);
+  if (latestBatchOnly) query.set("batch", "latest");
   return `/api/runs/${currentRunId}?${query.toString()}`;
 }
 
@@ -1631,6 +1660,7 @@ rankingSearchInput.addEventListener("input", updateRankingSearch);
 scoreDownButton.addEventListener("click", () => stepScoreFilter(-1));
 scoreUpButton.addEventListener("click", () => stepScoreFilter(1));
 clearScoreFilterButton.addEventListener("click", clearScoreFilter);
+document.querySelector("#latestBatchInput").addEventListener("change", (event) => setLatestBatchOnly(event.target.checked));
 document.querySelectorAll("[data-result-view]").forEach((button) => {
   button.addEventListener("click", () => setResultView(button.dataset.resultView));
 });

@@ -10,6 +10,10 @@ IBKR order baskets. Runs at http://localhost:3001.
   `common.js` and `theme.js`; all styling is in `styles.css` with light and dark tokens.
 - The Runs and Starred tabs are sortable, searchable tables (click a header to sort,
   again to flip). Stars toggle right in the table.
+- A run's ranking page has a "Latest batch only" toggle (shown once a run has been
+  extended) that lists just the stocks the last Extend added, keeping their rank in the
+  whole run. Batches are recorded when a run is created or extended; older runs are
+  split where scoring paused for over an hour. The choice is remembered.
 - The server only serves page files (HTML, CSS, JS, images) from the app folder.
   `.env`, the databases, Python source, logs and `data/` return 404, which matters
   because port 3001 is reachable over Tailscale.

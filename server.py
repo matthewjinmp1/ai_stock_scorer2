@@ -1109,6 +1109,11 @@ def ensure_scoring_schema():
             run_id INTEGER NOT NULL, ticker TEXT NOT NULL, payload TEXT NOT NULL,
             PRIMARY KEY(run_id, ticker))""")
         connection.execute("CREATE TABLE IF NOT EXISTS scoring_pending (run_id INTEGER NOT NULL, ticker TEXT NOT NULL, PRIMARY KEY(run_id, ticker))")
+        # Each batch of stocks a run was given: its first stock's position, set when the run is
+        # created and each time it is extended.
+        connection.execute("""CREATE TABLE IF NOT EXISTS scoring_run_batches (
+            run_id INTEGER NOT NULL, start_position INTEGER NOT NULL, created_at INTEGER NOT NULL,
+            PRIMARY KEY(run_id, start_position))""")
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS scoring_runs (
@@ -2103,6 +2108,64 @@ def snapshot_run_companies(connection, run_id, companies):
     )
 
 
+def record_run_batch(connection, run_id, start_position):
+    connection.execute(
+        "INSERT OR REPLACE INTO scoring_run_batches (run_id, start_position, created_at) VALUES (?, ?, ?)",
+        (run_id, int(start_position), int(time.time())),
+    )
+
+
+BATCH_GAP_SECONDS = 3600
+
+
+def latest_run_batch(connection, run_id):
+    """The run's most recent batch of stocks: the original set, or the stocks the last
+    Extend added. Runs from before batches were recorded are split where scoring paused
+    for over an hour: a batch starts where the earliest score of every later stock jumps
+    past the stocks before it (a stock re-scored later doesn't start one)."""
+    rows = connection.execute(
+        """
+        SELECT scoring_run_companies.position, scoring_run_companies.ticker, scoring_results.created_at
+        FROM scoring_run_companies
+        LEFT JOIN scoring_results ON scoring_results.run_id = scoring_run_companies.run_id
+                                  AND scoring_results.ticker = scoring_run_companies.ticker
+        WHERE scoring_run_companies.run_id = ?
+        ORDER BY scoring_run_companies.position
+        """,
+        (run_id,),
+    ).fetchall()
+    if not rows:
+        return None
+    recorded = connection.execute(
+        "SELECT start_position, created_at FROM scoring_run_batches WHERE run_id = ? ORDER BY start_position",
+        (run_id,),
+    ).fetchall()
+    starts = [row["start_position"] for row in recorded]
+    if recorded:
+        start, added_at = recorded[-1]["start_position"], recorded[-1]["created_at"]
+    else:
+        suffix_min, earliest = [None] * len(rows), None
+        for index in range(len(rows) - 1, -1, -1):
+            scored_at = rows[index]["created_at"]
+            if scored_at is not None:
+                earliest = scored_at if earliest is None else min(earliest, scored_at)
+            suffix_min[index] = earliest
+        starts = [0] + [
+            index for index in range(1, len(rows))
+            if suffix_min[index] is not None and suffix_min[index - 1] is not None
+            and suffix_min[index] - suffix_min[index - 1] > BATCH_GAP_SECONDS
+        ]
+        start, added_at = starts[-1], suffix_min[starts[-1]]
+    tickers = [row["ticker"] for row in rows if row["position"] >= start]
+    return {
+        "start": start,
+        "count": len(tickers),
+        "batches": len(starts),
+        "added_at": added_at,
+        "tickers": tickers,
+    }
+
+
 def hidden_run_tickers(connection, run_id):
     """Scored stocks a run no longer shows (nor puts in portfolios): ones that have left
     the company listing (delisted or acquired, e.g. WBD) and foreign-exchange listings
@@ -2517,6 +2580,7 @@ def create_scoring_run(
         )
         run_id = cursor.lastrowid
         snapshot_run_companies(connection, run_id, companies)
+        record_run_batch(connection, run_id, 0)
         connection.commit()
 
     if not subagent_run:
@@ -2604,6 +2668,7 @@ def extend_scoring_run(run_id, company_count):
                 (target_count, max(target_count - existing_results, 0), run_id),
             )
             snapshot_run_companies(connection, run_id, extension_companies[:target_count])
+            record_run_batch(connection, run_id, len(existing_companies))
             connection.commit()
             return get_run(run_id)
 
@@ -2623,6 +2688,7 @@ def extend_scoring_run(run_id, company_count):
             ),
         )
         snapshot_run_companies(connection, run_id, extension_companies[:target_count])
+        record_run_batch(connection, run_id, len(existing_companies))
         connection.commit()
         start_index = len(existing_companies)
 
@@ -3166,7 +3232,7 @@ def size_score_correlation(results):
 
 
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
-                  direction="asc", query="", score_target=None):
+                  direction="asc", query="", score_target=None, batch=""):
     payload = get_run(run_id, include_raw_response=False)
     if not payload:
         return None
@@ -3215,6 +3281,21 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     for index, result in enumerate(failed, 1):
         result["scoreRank"] = index
 
+    # "Latest batch only" keeps each stock's rank in the whole run.
+    with db_connect() as connection:
+        latest_batch = latest_run_batch(connection, run_id)
+    all_successful = successful
+    counts_all = {"ranking": len(successful), "failed": len(failed), "queued": len(queued), "running": len(running)}
+    if latest_batch:
+        batch_tickers = set(latest_batch.pop("tickers"))
+        latest_batch["active"] = batch == "latest" and latest_batch["batches"] > 1
+        if latest_batch["active"]:
+            successful, failed, queued, running = (
+                [row for row in rows if row["ticker"] in batch_tickers]
+                for rows in (successful, failed, queued, running)
+            )
+    payload["latest_batch"] = latest_batch
+
     scores = sorted({float(result["score"]) for result in successful})
     matched_score = None
     if score_target not in (None, "") and scores:
@@ -3249,7 +3330,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     total_pages = max(1, math.ceil(total / page_size))
     page = min(page, total_pages)
     offset = (page - 1) * page_size
-    all_scores = [float(result["score"]) for result in successful]
+    all_scores = [float(result["score"]) for result in all_successful]
     sorted_scores = sorted(all_scores)
     middle = len(sorted_scores) // 2
     median = None
@@ -3257,7 +3338,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         median = sorted_scores[middle] if len(sorted_scores) % 2 else (
             sorted_scores[middle - 1] + sorted_scores[middle]
         ) / 2
-    correlation, correlation_sample_size = size_score_correlation(successful)
+    correlation, correlation_sample_size = size_score_correlation(all_successful)
 
     payload["results"] = add_conclusions(run_id, rows[offset:offset + page_size]) if view == "ranking" else rows[offset:offset + page_size]
     payload["result_page"] = {
@@ -3267,6 +3348,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         "total_pages": total_pages,
         "offset": offset,
         "counts": {"ranking": len(successful), "failed": len(failed), "queued": len(queued), "running": len(running)},
+        "counts_all": counts_all,
         "score_values": scores,
         "matched_score": matched_score,
     }
@@ -5433,7 +5515,8 @@ class Handler(SimpleHTTPRequestHandler):
                 run = paginated_run(
                     int(run_match.group(1)), query.get("page", 1), query.get("pageSize", 100),
                     query.get("view", "ranking"), query.get("sort", "scoreRank"),
-                    query.get("dir", "asc"), query.get("q", ""), query.get("score")
+                    query.get("dir", "asc"), query.get("q", ""), query.get("score"),
+                    query.get("batch", "")
                 ) if query else get_run(int(run_match.group(1)))
             except (TypeError, ValueError):
                 self.send_json({"error": "Invalid pagination or filter value"}, 400)
