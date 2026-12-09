@@ -154,6 +154,11 @@ let sortState = {
 };
 let scoreFilterTarget =
   params.has("score") && Number.isFinite(Number(params.get("score"))) ? Number(params.get("score")) : null;
+// A real link (not a button calling window.open): the browser opens the tab itself, so the
+// page keeps responding to the mouse when you come back, and Cmd-click works too.
+function externalLink(url, label, title = "") {
+  return `<a class="details-link" href="${escapeHtml(url)}" target="_blank" rel="noopener" data-external-link${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(label)}</a>`;
+}
 let rankingSearchQuery = (params.get("q") || "").trim();
 // "Latest batch only" is remembered (and synced) like other view choices; it applies to every run.
 const LATEST_BATCH_KEY = "run-latest-batch-only";
@@ -238,9 +243,9 @@ const runResultsTable = new DataTable({
     { key: "conclusion", label: "Conclusion", cellClass: "search-cell", available: (_context, view) => view === "ranking", render: (result) => result.conclusion
       ? `<button class="details-link" type="button" data-conclusion-ticker="${escapeHtml(result.ticker)}" aria-expanded="${openConclusionTicker === result.ticker}">${openConclusionTicker === result.ticker ? "Hide" : "Conclusion"}</button>`
       : "" },
-    { key: "search", label: "Search", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`https://www.google.com/search?q=${encodeURIComponent(`what does ${result.company_name} (ticker: ${result.ticker}) do`)}`)}">Search</button>` },
-    { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`https://www.google.com/search?q=${encodeURIComponent(`${result.ticker} stock`)}`)}">Chart</button>` },
-    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => `<button class="details-link" type="button" data-navigation-url="${escapeHtml(`http://localhost:3000/?ticker=${encodeURIComponent(result.ticker)}`)}" title="Open stock dashboard">Dashboard</button>` },
+    { key: "search", label: "Search", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`what does ${result.company_name} (ticker: ${result.ticker}) do`)}`, "Search") },
+    { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`${result.ticker} stock`)}`, "Chart") },
+    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => externalLink(`http://localhost:3000/?ticker=${encodeURIComponent(result.ticker)}`, "Dashboard", "Open stock dashboard") },
     { key: "actions", label: "Details", cellClass: "details-cell", render: (result) => `<button class="details-link" type="button" data-details-url="${resultUrl(result)}">Details</button>` },
     { key: "redrive", label: "Redrive", configurable: false, pinned: "end", cellClass: "failed-redrive-column table-action-cell", available: (_context, view) => view === "failed", render: (result) => `<button class="details-link row-redrive-button" type="button" data-redrive-ticker="${escapeHtml(result.ticker)}" ${currentRun?.status === "stop_requested" ? "disabled" : ""}>Redrive</button>` },
   ],
@@ -1665,14 +1670,8 @@ document.querySelectorAll("[data-result-view]").forEach((button) => {
   button.addEventListener("click", () => setResultView(button.dataset.resultView));
 });
 resultRows.addEventListener("click", (event) => {
-  const navigationButton = event.target.closest("[data-navigation-url]");
-  if (navigationButton) {
-    event.preventDefault();
-    event.stopPropagation();
-    // Search, Chart and Dashboard open in a new tab so the ranking stays where it was.
-    window.open(navigationButton.dataset.navigationUrl, "_blank", "noopener");
-    return;
-  }
+  // Search, Chart and Dashboard are plain links that open a new tab; leave them to the browser.
+  if (event.target.closest("[data-external-link]")) return;
   const conclusionButton = event.target.closest("[data-conclusion-ticker]");
   if (conclusionButton) {
     event.preventDefault();
