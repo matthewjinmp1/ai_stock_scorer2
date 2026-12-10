@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
+import { escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, progressCounts, searchMatches, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -787,7 +787,7 @@ function filteredResults(results) {
   const query = rankingSearchQuery.toLowerCase();
   return results.filter(scoreInFilter).filter((result) => {
     if (!query) return true;
-    return `${result.company_name || ""} ${result.ticker || ""}`.toLowerCase().includes(query);
+    return searchMatches(query, result.company_name, result.ticker, result.industry);
   });
 }
 
@@ -1505,8 +1505,8 @@ function renderRun(run) {
   if (subagentBanner) {
     subagentBanner.hidden = !showSubagentBanner;
     if (showSubagentBanner) {
-      const remaining = Math.max(0, Number(run.company_count || 0) - ((runCounts?.ranking || 0) + (runCounts?.failed || 0)));
-      subagentBannerText.textContent = `${remaining.toLocaleString()} of ${Number(run.company_count || 0).toLocaleString()} stocks left to score. Nothing runs until you tell your AI assistant: "fill in stock scorer run #${run.id}".`;
+      const remaining = Math.max(0, progressCounts(run).total - ((runCounts?.ranking || 0) + (runCounts?.failed || 0)));
+      subagentBannerText.textContent = `${remaining.toLocaleString()} of ${progressCounts(run).total.toLocaleString()} stocks left to score. Nothing runs until you tell your AI assistant: "fill in stock scorer run #${run.id}".`;
     }
   }
   stopButton.disabled = !canStop(run);

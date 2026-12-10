@@ -127,8 +127,26 @@ export function formatUsd(value, { empty = "--" } = {}) {
   return `${Number(cents.toPrecision(2))}¢`;
 }
 
+// Stocks a run hides (delisted, or foreign listings labelled US) count neither as done nor in the total.
+export function progressCounts(run) {
+  const hidden = Number(run.hidden_count || 0);
+  return {
+    done: Math.max(0, Number(run.completed_count || 0) + Number(run.failed_count || 0) - hidden),
+    total: Math.max(0, Number(run.company_count || 0) - hidden),
+  };
+}
+
 export function progress(run) {
-  return `${run.completed_count + run.failed_count}/${run.company_count}`;
+  const { done, total } = progressCounts(run);
+  return `${done}/${total}`;
+}
+
+/** Same rule as the server's search: the query has to start a word ("ice" finds ICE, not "Services"). */
+export function searchMatches(query, ...texts) {
+  if (!query) return true;
+  const escaped = query.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(^|[^a-z0-9])${escaped}`);
+  return texts.some((text) => pattern.test(String(text ?? "").toLowerCase()));
 }
 
 export function statusClass(status) {

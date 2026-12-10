@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, statusClass, timeAgo, watchForReload } from "./common.js";
+import { escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, progressCounts, statusClass, timeAgo, watchForReload } from "./common.js";
 
 // The header's section buttons must exist before the tab wiring below looks them up.
 mountHeader({ tabs: true });
@@ -222,7 +222,7 @@ const runSortValues = {
   name: (run) => runLabel(run).toLowerCase(),
   model: (run) => modelName(run.model).toLowerCase(),
   status: (run) => String(run.status || ""),
-  progress: (run) => (run.company_count ? (run.completed_count + run.failed_count) / run.company_count : 0),
+  progress: (run) => { const { done, total } = progressCounts(run); return total ? done / total : 0; },
   cost: (run) => Number(run.cost || 0),
   created: (run) => run.created_at || 0,
 };

@@ -1716,19 +1716,19 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
     parameters = []
     if query:
         where_parts.append(
-            """(name LIKE ? COLLATE NOCASE OR ticker LIKE ? COLLATE NOCASE
+            """(word_match(name, ?) OR word_match(ticker, ?)
                 OR ticker IN (SELECT company_industries.ticker FROM company_industries
                               JOIN industry_categories ON industry_categories.category = company_industries.category
-                              WHERE industry_categories.label LIKE ? COLLATE NOCASE))"""
+                              WHERE word_match(industry_categories.label, ?)))"""
         )
-        match = f"%{query}%"
-        parameters.extend([match, match, match])
+        parameters.extend([query, query, query])
     if country == "US":
         where_parts.append("country IN (?, ?)")
         parameters.extend(["USA", "United States"])
     where_clause = " AND ".join(where_parts)
 
     with db_connect() as connection:
+        connection.create_function("word_match", 2, _sql_word_match, deterministic=True)
         universe_total = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
         total = connection.execute(
             f"SELECT COUNT(*) FROM companies WHERE {where_clause}", parameters
@@ -2188,6 +2188,36 @@ def hidden_run_tickers(connection, run_id):
         (run_id, listed, MIN_LISTED_COMPANIES),
     ).fetchall()
     return {row[0] for row in rows}
+
+
+def hidden_counts_by_run(connection):
+    """How many scored stocks each run hides (see hidden_run_tickers), for the runs list."""
+    listed = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+    rows = connection.execute(
+        """
+        SELECT scoring_results.run_id, COUNT(*)
+        FROM scoring_results
+        LEFT JOIN companies ON companies.ticker = scoring_results.ticker
+        WHERE (companies.ticker IS NULL AND ? >= ?)
+           OR (companies.country = 'USA' AND INSTR(companies.ticker, '.') > 0)
+        GROUP BY scoring_results.run_id
+        """,
+        (listed, MIN_LISTED_COMPANIES),
+    ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def search_matches(query, *texts):
+    """True when the query starts a word in any of the texts ("ice" finds ICE or "Ice Cream",
+    not "Services"; "h&r" finds H&R Block). The query is already lower-case."""
+    if not query:
+        return True
+    pattern = re.compile(r"(?<![a-z0-9])" + re.escape(query))
+    return any(pattern.search(str(text or "").lower()) for text in texts)
+
+
+def _sql_word_match(text, query):
+    return 1 if search_matches(str(query or "").strip().lower(), text) else 0
 
 
 def scoring_companies_for_run(run_id, listed_only=False):
@@ -2877,6 +2907,7 @@ def get_run(run_id, include_raw_response=True):
     payload["response_cache_enabled"] = bool(payload["response_cache_enabled"])
     payload["results"] = []
     payload["hidden_tickers"] = sorted(hidden)
+    payload["hidden_count"] = len(hidden)
     for row in results:
         result = dict(row)
         if result["ticker"] in hidden:
@@ -3327,7 +3358,7 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     if query:
         rows = [
             result for result in rows
-            if query in f"{result.get('company_name') or ''} {result.get('ticker') or ''} {result.get('industry') or ''}".lower()
+            if search_matches(query, result.get("company_name"), result.get("ticker"), result.get("industry"))
         ]
 
     reverse = str(direction).lower() == "desc"
@@ -4014,11 +4045,13 @@ def list_runs(run_type="scoring"):
             ,
             (run_type,),
         ).fetchall()
+        hidden = hidden_counts_by_run(connection)
     costs = ai_request_costs_by_run()
     runs = []
     for row in rows:
         run = dict(row)
         run["cost"] = costs.get(run["id"], 0)
+        run["hidden_count"] = hidden.get(run["id"], 0)
         runs.append(run)
     return runs
 

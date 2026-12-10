@@ -14,6 +14,9 @@ IBKR order baskets. Runs at http://localhost:3001.
   extended) that lists just the stocks the last Extend added, keeping their rank in the
   whole run. Batches are recorded when a run is created or extended; older runs are
   split where scoring paused for over an hour. The choice is remembered.
+- Search (ranking and Companies) matches the start of words in the name, ticker or
+  industry, so "ice" finds ICE but not every "Services" company.
+- Progress counts leave out hidden stocks (997/997, not 1000/1000).
 - "Last scored" takes a number and lists only that many of the most recently scored
   stocks (also remembered; Clear filter resets it).
 - The server only serves page files (HTML, CSS, JS, images) from the app folder.

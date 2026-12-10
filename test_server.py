@@ -2320,6 +2320,9 @@ class SubagentRunTests(ServerTestCase):
         with mock.patch.object(server, "MIN_LISTED_COMPANIES", 1):
             run = server.get_run(run_id)
             self.assertEqual(run["hidden_tickers"], ["AAA", "BBB.L"])
+            self.assertEqual(run["hidden_count"], 2)
+            listed = next(item for item in server.list_runs() if item["id"] == run_id)
+            self.assertEqual(listed["hidden_count"], 2)
             self.assertEqual([result["ticker"] for result in run["results"]], ["CCC"])
             page = server.paginated_run(run_id)
             self.assertEqual(page["result_page"]["counts"], {"ranking": 1, "failed": 0, "queued": 0, "running": 0})
@@ -2504,6 +2507,18 @@ class RunBatchTests(ServerTestCase):
         self.assertEqual((batch["start"], batch["count"], batch["batches"], batch["active"]), (2, 1, 2, True))
         self.assertEqual([row["ticker"] for row in page["results"]], ["CCC"])
         self.assertEqual(page["result_page"]["counts"]["ranking"], 0)
+
+
+class SearchTests(unittest.TestCase):
+    def test_query_must_start_a_word(self):
+        self.assertTrue(server.search_matches("ice", "Intercontinental Exchange", "ICE"))
+        self.assertFalse(server.search_matches("ice", "H&R Block", "HRB", "Professional Services"))
+        self.assertTrue(server.search_matches("h&r", "H&R Block"))
+        self.assertTrue(server.search_matches("block", "H&R Block"))
+        self.assertTrue(server.search_matches("brk", "BRK-B"))
+        self.assertTrue(server.search_matches("financial", "Moody's", "MCO", "Financial Services"))
+        self.assertTrue(server.search_matches("", "anything"))
+        self.assertTrue(server.search_matches("(x", "Odd (x) name"))
 
 
 class IndustryTests(ServerTestCase):
