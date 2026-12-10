@@ -14,6 +14,8 @@ IBKR order baskets. Runs at http://localhost:3001.
   extended) that lists just the stocks the last Extend added, keeping their rank in the
   whole run. Batches are recorded when a run is created or extended; older runs are
   split where scoring paused for over an hour. The choice is remembered.
+- "Last scored" takes a number and lists only that many of the most recently scored
+  stocks (also remembered; Clear filter resets it).
 - The server only serves page files (HTML, CSS, JS, images) from the app folder.
   `.env`, the databases, Python source, logs and `data/` return 404, which matters
   because port 3001 is reachable over Tailscale.

@@ -2440,6 +2440,22 @@ class RunBatchTests(ServerTestCase):
         self.assertFalse(everything["latest_batch"]["active"])
         self.assertEqual(len(everything["results"]), 3)
 
+    def test_last_scored_keeps_the_most_recent_scores(self):
+        run_id = self.make_extended_run()
+        with self.connect() as connection:
+            for ticker, at in (("AAA", 3000), ("BBB", 1000), ("CCC", 2000)):
+                connection.execute(
+                    "UPDATE scoring_results SET created_at = ? WHERE run_id = ? AND ticker = ?",
+                    (at, run_id, ticker),
+                )
+            connection.commit()
+        page = server.paginated_run(run_id, last=2)
+        self.assertEqual([(r["ticker"], r["scoreRank"]) for r in page["results"]], [("AAA", 1), ("CCC", 2)])
+        self.assertEqual(page["last_scored"], 2)
+        self.assertEqual(page["result_page"]["counts_all"]["ranking"], 3)
+        self.assertEqual(len(server.paginated_run(run_id, last="")["results"]), 3)
+        self.assertEqual(len(server.paginated_run(run_id, last=50)["results"]), 3)
+
     def test_single_batch_run_ignores_filter(self):
         with mock.patch.object(server, "start_scoring_worker_process"):
             run_id = server.create_scoring_run(

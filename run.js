@@ -71,6 +71,7 @@ const scoreUpButton = document.querySelector("#scoreUpButton");
 const clearScoreFilterButton = document.querySelector("#clearScoreFilterButton");
 const filterStatus = document.querySelector("#filterStatus");
 const rankingSearchInput = document.querySelector("#rankingSearchInput");
+const lastScoredInput = document.querySelector("#lastScoredInput");
 const scoreFilterToolbar = document.querySelector("#scoreFilterToolbar");
 const resultsTableWrap = document.querySelector("#resultsTableWrap");
 const rankingTable = document.querySelector(".ranking-table");
@@ -163,6 +164,13 @@ let rankingSearchQuery = (params.get("q") || "").trim();
 // "Latest batch only" is remembered (and synced) like other view choices; it applies to every run.
 const LATEST_BATCH_KEY = "run-latest-batch-only";
 let latestBatchOnly = (() => { try { return localStorage.getItem(LATEST_BATCH_KEY) === "1"; } catch (_error) { return false; } })();
+// "Last scored N" is remembered the same way.
+const LAST_SCORED_KEY = "run-last-scored";
+const normalizeLastScored = (value) => {
+  const number = Math.floor(Number(value));
+  return Number.isFinite(number) && number > 0 ? number : null;
+};
+let lastScored = (() => { try { return normalizeLastScored(localStorage.getItem(LAST_SCORED_KEY)); } catch (_error) { return null; } })();
 let matchedScore = null;
 let restoredScroll = false;
 let activeResultView = RESULT_VIEWS.has(params.get("tab")) ? params.get("tab") : "ranking";
@@ -925,7 +933,8 @@ function scoreFilterLabel() {
   else if (matchedScore === scoreFilterTarget) scoreLabel = `Showing scores equal to ${matchedScore}.`;
   else scoreLabel = `Closest score to ${scoreFilterTarget} is ${matchedScore}. Showing score ${matchedScore}.`;
   const batch = currentRun?.latest_batch;
-  const batchLabel = batch?.active ? `Latest batch only (${batch.count.toLocaleString()} stocks). ` : "";
+  const batchLabel = (batch?.active ? `Latest batch only (${batch.count.toLocaleString()} stocks). ` : "")
+    + (currentRun?.last_scored ? `Last ${currentRun.last_scored.toLocaleString()} scored. ` : "");
   return batchLabel + (rankingSearchQuery ? `${scoreLabel} Matching "${rankingSearchQuery}".` : scoreLabel);
 }
 
@@ -937,6 +946,18 @@ function renderLatestBatchToggle(run) {
   if (toggle.hidden) return;
   const when = batch.added_at ? `, ${timeAgo(batch.added_at)}` : "";
   document.querySelector("#latestBatchInfo").textContent = `${batch.count.toLocaleString()} stocks${when}`;
+}
+
+function updateLastScored() {
+  lastScored = normalizeLastScored(lastScoredInput.value);
+  try {
+    if (lastScored) localStorage.setItem(LAST_SCORED_KEY, String(lastScored));
+    else localStorage.removeItem(LAST_SCORED_KEY);
+  } catch (_error) { /* in-memory only */ }
+  currentPage = 1;
+  saveRunViewState();
+  window.clearTimeout(resultFilterTimer);
+  resultFilterTimer = window.setTimeout(loadCurrentRun, 250);
 }
 
 function setLatestBatchOnly(on) {
@@ -971,6 +992,9 @@ function clearScoreFilter() {
   matchedScore = null;
   rankingSearchQuery = "";
   rankingSearchInput.value = "";
+  lastScored = null;
+  lastScoredInput.value = "";
+  try { localStorage.removeItem(LAST_SCORED_KEY); } catch (_error) { /* in-memory only */ }
   currentPage = 1;
   syncScoreFilterInputs();
   saveRunViewState();
@@ -1598,6 +1622,7 @@ function currentRunUrl() {
   }
   if (activeResultView === "ranking" && rankingSearchQuery) query.set("q", rankingSearchQuery);
   if (latestBatchOnly) query.set("batch", "latest");
+  if (lastScored) query.set("last", String(lastScored));
   return `/api/runs/${currentRunId}?${query.toString()}`;
 }
 
@@ -1662,6 +1687,7 @@ cancelRunEditButton.addEventListener("click", hideRunEditor);
 deleteButton.addEventListener("click", deleteCurrentRun);
 scoreTargetInput.addEventListener("input", updateScoreFilter);
 rankingSearchInput.addEventListener("input", updateRankingSearch);
+lastScoredInput.addEventListener("input", updateLastScored);
 scoreDownButton.addEventListener("click", () => stepScoreFilter(-1));
 scoreUpButton.addEventListener("click", () => stepScoreFilter(1));
 clearScoreFilterButton.addEventListener("click", clearScoreFilter);
@@ -1722,6 +1748,7 @@ try {
   }
   syncScoreFilterInputs();
   rankingSearchInput.value = rankingSearchQuery;
+  lastScoredInput.value = lastScored ? String(lastScored) : "";
   startEtaTimer();
   await loadManualComparisonOptions();
   await loadCurrentRun();

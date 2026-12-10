@@ -3236,7 +3236,7 @@ def size_score_correlation(results):
 
 
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
-                  direction="asc", query="", score_target=None, batch=""):
+                  direction="asc", query="", score_target=None, batch="", last=None):
     payload = get_run(run_id, include_raw_response=False)
     if not payload:
         return None
@@ -3299,6 +3299,20 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
                 for rows in (successful, failed, queued, running)
             )
     payload["latest_batch"] = latest_batch
+
+    # "Last scored": only the N stocks whose scores (or failures) were saved most recently.
+    last = int(last) if last not in (None, "") else None
+    if last is not None and last > 0:
+        with db_connect() as connection:
+            newest = [row[0] for row in connection.execute(
+                "SELECT ticker FROM scoring_results WHERE run_id = ? ORDER BY created_at DESC, id DESC",
+                (run_id,),
+            )]
+        shown = {row["ticker"] for row in successful + failed}
+        keep = set([ticker for ticker in newest if ticker in shown][:last])
+        successful = [row for row in successful if row["ticker"] in keep]
+        failed = [row for row in failed if row["ticker"] in keep]
+    payload["last_scored"] = last if last and last > 0 else None
 
     scores = sorted({float(result["score"]) for result in successful})
     matched_score = None
@@ -5520,7 +5534,7 @@ class Handler(SimpleHTTPRequestHandler):
                     int(run_match.group(1)), query.get("page", 1), query.get("pageSize", 100),
                     query.get("view", "ranking"), query.get("sort", "scoreRank"),
                     query.get("dir", "asc"), query.get("q", ""), query.get("score"),
-                    query.get("batch", "")
+                    query.get("batch", ""), query.get("last")
                 ) if query else get_run(int(run_match.group(1)))
             except (TypeError, ValueError):
                 self.send_json({"error": "Invalid pagination or filter value"}, 400)

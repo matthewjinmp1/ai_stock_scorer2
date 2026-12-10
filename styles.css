@@ -1020,6 +1020,7 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .filter-toolbar label:nth-child(2) { flex: 0 1 120px; }
 .score-stepper { display: flex; gap: 6px; }
 .filter-toolbar .batch-toggle { flex: 0 0 auto; white-space: nowrap; }
+.filter-toolbar .last-scored-filter { flex: 0 1 110px; }
 .batch-toggle .batch-info { color: var(--muted); font-size: 12px; margin-left: 4px; }
 .filter-status { flex: 1 1 220px; margin: 0 0 7px; color: var(--muted); font-size: 12.5px; }
 
