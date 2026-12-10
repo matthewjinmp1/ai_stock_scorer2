@@ -2140,21 +2140,25 @@ def latest_run_batch(connection, run_id):
         "SELECT start_position, created_at FROM scoring_run_batches WHERE run_id = ? ORDER BY start_position",
         (run_id,),
     ).fetchall()
-    starts = [row["start_position"] for row in recorded]
+    # Stocks before the first recorded batch (a run from before batches were recorded, since
+    # extended) are split by score times.
+    first_recorded = recorded[0]["start_position"] if recorded else len(rows)
+    older = rows[:first_recorded]
+    suffix_min, earliest = [None] * len(older), None
+    for index in range(len(older) - 1, -1, -1):
+        scored_at = older[index]["created_at"]
+        if scored_at is not None:
+            earliest = scored_at if earliest is None else min(earliest, scored_at)
+        suffix_min[index] = earliest
+    inferred = ([0] if older else []) + [
+        index for index in range(1, len(older))
+        if suffix_min[index] is not None and suffix_min[index - 1] is not None
+        and suffix_min[index] - suffix_min[index - 1] > BATCH_GAP_SECONDS
+    ]
+    starts = inferred + [row["start_position"] for row in recorded]
     if recorded:
         start, added_at = recorded[-1]["start_position"], recorded[-1]["created_at"]
     else:
-        suffix_min, earliest = [None] * len(rows), None
-        for index in range(len(rows) - 1, -1, -1):
-            scored_at = rows[index]["created_at"]
-            if scored_at is not None:
-                earliest = scored_at if earliest is None else min(earliest, scored_at)
-            suffix_min[index] = earliest
-        starts = [0] + [
-            index for index in range(1, len(rows))
-            if suffix_min[index] is not None and suffix_min[index - 1] is not None
-            and suffix_min[index] - suffix_min[index - 1] > BATCH_GAP_SECONDS
-        ]
         start, added_at = starts[-1], suffix_min[starts[-1]]
     tickers = [row["ticker"] for row in rows if row["position"] >= start]
     return {

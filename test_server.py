@@ -2470,6 +2470,25 @@ class RunBatchTests(ServerTestCase):
         self.assertEqual((batch["start"], batch["count"], batch["batches"]), (2, 1, 2))
         self.assertEqual(batch["tickers"], ["CCC"])
 
+    def test_older_run_extended_later_still_counts_its_earlier_batches(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Old run", "Evaluate COMPANY and output score: xx", "subagents", company_count=2,
+            )
+            server.record_subagent_results(
+                run_id, [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}],
+                default_model="claude-haiku-5-5",
+            )
+            with self.connect() as connection:
+                connection.execute("DELETE FROM scoring_run_batches WHERE run_id = ?", (run_id,))
+                connection.commit()
+            server.extend_scoring_run(run_id, 3)
+        page = server.paginated_run(run_id, batch="latest", view="queued")
+        batch = page["latest_batch"]
+        self.assertEqual((batch["start"], batch["count"], batch["batches"], batch["active"]), (2, 1, 2, True))
+        self.assertEqual([row["ticker"] for row in page["results"]], ["CCC"])
+        self.assertEqual(page["result_page"]["counts"]["ranking"], 0)
+
 
 class IndustryTests(ServerTestCase):
     def save_tags(self, tags):
