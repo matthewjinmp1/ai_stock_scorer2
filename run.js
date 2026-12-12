@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, progressCounts, searchMatches, statusClass, timeAgo, watchForReload } from "./common.js";
+import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, progressCounts, searchMatches, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -239,6 +239,7 @@ const runResultsTable = new DataTable({
     { key: "company", label: "Company", sortKey: "company", render: resultCompanyCell },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCap", render: (result) => escapeHtml(formatMarketCap(result.market_cap_value, result.market_cap)) },
     { key: "industry", label: "Industry", sortKey: "industry", render: (result) => industryCell(result.industry) },
+    { key: "description", label: "Description", render: (result) => descriptionCell(result.description) },
     { key: "model", label: "Model", sortKey: "model", render: (result) => result.model ? escapeHtml(result.model) : "--" },
     { key: "input", label: "Input", sortKey: "inputTokens", render: (result) => formatNumber(result.prompt_tokens) },
     { key: "response", label: "Response", sortKey: "responseTokens", render: (result) => formatNumber(result.response_tokens) },

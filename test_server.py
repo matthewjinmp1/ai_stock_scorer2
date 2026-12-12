@@ -231,7 +231,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_price_chart_before_details(self):
@@ -249,7 +249,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_previous_column_preferences_add_dashboard_before_details(self):
@@ -270,7 +270,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
         )
 
     def test_version_7_ranking_columns_add_conclusion_before_search(self):
@@ -286,7 +286,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "industry", "model", "conclusion", "search", "time"],
+            ["score", "company", "industry", "description", "model", "conclusion", "search", "time"],
         )
 
     def test_saved_column_order_places_new_column_after_its_default_neighbour(self):
@@ -317,7 +317,7 @@ class AppPreferenceTests(ServerTestCase):
                 )
                 connection.commit()
             # Ranking also gains Industry (version 10); the failed view does not.
-            expected = ["score", "company", "marketCap", "industry", "model", "time"] if view == "ranking" else ["score", "company", "marketCap", "model", "time"]
+            expected = ["score", "company", "marketCap", "industry", "description", "model", "time"] if view == "ranking" else ["score", "company", "marketCap", "model", "time"]
             self.assertEqual(server.get_run_table_columns_preference(view), expected)
 
     def test_run_results_show_model_and_sort_by_it(self):
@@ -2584,7 +2584,62 @@ class IndustryTests(ServerTestCase):
             connection.commit()
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "marketCap", "industry", "model"],
+            ["score", "company", "marketCap", "industry", "description", "model"],
+        )
+
+
+class DescriptionTests(ServerTestCase):
+    def test_reply_is_parsed_matched_to_tickers_and_capped_at_50_words(self):
+        import fetch_descriptions_to_db as fetch
+        long_text = " ".join(["word"] * 70)
+        reply = '```json\n{"aaa": "Alpha  makes\nwidgets.", "BRK-B": "%s", "ZZZ": "not asked", "BBB": 5}\n```' % long_text
+        got = fetch.parse_descriptions(reply, ["AAA", "BRK-B", "BBB"])
+        self.assertEqual(set(got), {"AAA", "BRK-B"})
+        self.assertEqual(got["AAA"], "Alpha makes widgets.")
+        self.assertLessEqual(len(got["BRK-B"].split()), 50)
+        self.assertEqual(fetch.parse_descriptions("no json here", ["AAA"]), {})
+        # Over the cap: end at the last full sentence when it keeps most of the text.
+        self.assertEqual(fetch.trim_words("One two three four five six seven eight. Nine ten eleven twelve.", 10),
+                         "One two three four five six seven eight.")
+        self.assertEqual(fetch.trim_words("Short. " + " ".join(["more"] * 20), 10), "Short. more more more more more more more more more…")
+
+    def test_only_us_companies_without_one_are_asked(self):
+        import fetch_descriptions_to_db as fetch
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO companies VALUES ('OZON.ME', 4, 'Ozon', '$1 B', 1000000000, '$1', '0%', 'USA', '', '', 0, 0)"
+            )
+            fetch.save(connection, {"AAA": "Alpha makes widgets."})
+            self.assertEqual(fetch.missing_companies(connection), [("BBB", "Beta")])
+        self.assertEqual(server.descriptions_missing(), 1)
+
+    def test_runs_and_companies_show_descriptions(self):
+        import fetch_descriptions_to_db as fetch
+        with self.connect() as connection:
+            fetch.save(connection, {"AAA": "Alpha makes widgets.", "BBB": "Beta runs banks."})
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Description test", "Evaluate COMPANY and output score: xx", "subagents", company_count=3
+            )
+            server.record_subagent_results(
+                run_id, [{"ticker": "AAA", "score": 70}, {"ticker": "CCC", "score": 50}], default_model="claude-haiku-5-5"
+            )
+        page = server.paginated_run(run_id)
+        self.assertEqual({r["ticker"]: r["description"] for r in page["results"]}, {"AAA": "Alpha makes widgets.", "CCC": ""})
+        companies = server.paginated_companies()["companies"]
+        self.assertEqual([c["description"] for c in companies], ["Alpha makes widgets.", "Beta runs banks.", ""])
+
+    def test_saved_ranking_columns_gain_description_after_industry(self):
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, 0)",
+                (server.RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"],
+                 json.dumps({"version": 10, "columns": ["score", "company", "industry", "model"]})),
+            )
+            connection.commit()
+        self.assertEqual(
+            server.get_run_table_columns_preference("ranking"),
+            ["score", "company", "industry", "description", "model"],
         )
 
 

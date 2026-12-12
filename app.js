@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, progressCounts, statusClass, timeAgo, watchForReload } from "./common.js";
+import { descriptionCell, escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, progressCounts, statusClass, timeAgo, watchForReload } from "./common.js";
 
 // The header's section buttons must exist before the tab wiring below looks them up.
 mountHeader({ tabs: true });
@@ -145,6 +145,7 @@ const companyTable = new DataTable({
     { key: "marketCap", label: "Market Cap", sortKey: "marketCapValue", render: (company) => escapeHtml(company.marketCap || "--") },
     { key: "price", label: "Price", render: (company) => escapeHtml(company.price || "--") },
     { key: "industry", label: "Industry", sortKey: "industry", render: (company) => industryCell(company.industry) },
+    { key: "description", label: "Description", render: (company) => descriptionCell(company.description) },
     { key: "country", label: "Country", sortKey: "country", render: (company) => escapeHtml(company.country || "--") },
   ],
 });

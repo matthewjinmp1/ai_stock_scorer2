@@ -205,3 +205,9 @@ export function industryCell(industry) {
   if (!industry) return "--";
   return `<span class="industry-cell" title="${escapeHtml(industry)}">${escapeHtml(industry)}</span>`;
 }
+
+// What the company does (Muse Ember 1.1, 50 words or fewer); one line, full text on hover.
+export function descriptionCell(description) {
+  if (!description) return "--";
+  return `<span class="description-cell" title="${escapeHtml(description)}">${escapeHtml(description)}</span>`;
+}

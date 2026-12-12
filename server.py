@@ -206,6 +206,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "company",
     "marketCap",
     "industry",
+    "description",
     "model",
     "input",
     "response",
@@ -1048,6 +1049,62 @@ def industries_for_tickers(connection, tickers=None, run_id=None):
     return {ticker: ", ".join(values) for ticker, values in labels.items()}
 
 
+# Company descriptions: Muse Ember 1.1 (free on OpenRouter) writes 50 words or fewer on what
+# each top-2,000 US company does (fetch_descriptions_to_db.py). Only companies without one are
+# asked, at most once a day, so this is usually a handful of requests for new entrants.
+DESCRIPTION_RETRY_SECONDS = 24 * 3600
+DESCRIPTION_REFRESH_LOG_PATH = ROOT / "description_refresh.log"
+_description_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+
+
+def descriptions_missing():
+    try:
+        with db_connect() as connection:
+            return connection.execute(
+                """
+                SELECT COUNT(*) FROM (
+                    SELECT ticker FROM companies
+                    WHERE country IN ('USA', 'United States') AND INSTR(ticker, '.') = 0
+                    ORDER BY rank LIMIT 2000)
+                WHERE ticker NOT IN (SELECT ticker FROM company_descriptions)
+                """
+            ).fetchone()[0]
+    except sqlite3.Error:
+        return 0
+
+
+def refresh_descriptions():
+    _description_refresh.update(running=True, last_attempt=time.time())
+    try:
+        with open(DESCRIPTION_REFRESH_LOG_PATH, "a") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} company descriptions\n")
+            log.flush()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "fetch_descriptions_to_db.py")],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3 * 3600,
+            )
+        _description_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see description_refresh.log"
+    except (OSError, subprocess.SubprocessError) as exc:
+        _description_refresh["error"] = str(exc)
+    finally:
+        _description_refresh["running"] = False
+
+
+def descriptions_for_tickers(connection, tickers):
+    """{ticker: description} for the given tickers that have one."""
+    tickers = list(tickers)
+    if not tickers:
+        return {}
+    try:
+        rows = connection.execute(
+            f"SELECT ticker, description FROM company_descriptions WHERE ticker IN ({', '.join('?' for _ in tickers)})",
+            tickers,
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    return {ticker: description for ticker, description in rows}
+
+
 def company_refresh_loop():
     while True:
         try:
@@ -1055,6 +1112,9 @@ def company_refresh_loop():
                 refresh_companies()
             if industry_refresh_due() and time.time() - _industry_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_industries()
+            if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
+                    and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):
+                refresh_descriptions()
         except Exception as exc:  # keep the loop alive; the next check tries again
             _company_refresh["error"] = str(exc)
         time.sleep(COMPANY_REFRESH_CHECK_SECONDS)
@@ -1103,6 +1163,9 @@ def ensure_scoring_schema():
             CREATE TABLE IF NOT EXISTS company_industries (
                 ticker TEXT NOT NULL, category TEXT NOT NULL, PRIMARY KEY (ticker, category));
             CREATE INDEX IF NOT EXISTS company_industries_category ON company_industries(category);
+            CREATE TABLE IF NOT EXISTS company_descriptions (
+                ticker TEXT PRIMARY KEY, description TEXT NOT NULL,
+                model TEXT NOT NULL, created_at INTEGER NOT NULL);
             """
         )
         connection.execute("""CREATE TABLE IF NOT EXISTS scoring_progress (
@@ -1450,6 +1513,11 @@ def get_run_table_columns_preference(view="ranking"):
             after = next((key for key in ("marketCap", "company") if key in valid_columns), None)
             valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "industry")
         migrated = True
+    if stored_version < 11:
+        if preference_key == RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"] and "description" not in valid_columns:
+            after = next((key for key in ("industry", "marketCap", "company") if key in valid_columns), None)
+            valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "description")
+        migrated = True
     if migrated:
         save_run_table_columns_preference(valid_columns, view)
     elif valid_columns:
@@ -1484,7 +1552,7 @@ def save_run_table_columns_preference(columns, view="ranking"):
             """,
             (
                 preference_key,
-                json.dumps({"version": 10, "columns": selected_columns}),
+                json.dumps({"version": 11, "columns": selected_columns}),
                 int(time.time()),
             ),
         )
@@ -1752,9 +1820,11 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
             [*parameters, page_size, offset],
         ).fetchall()
         industries = industries_for_tickers(connection, [row["ticker"] for row in rows])
+        descriptions = descriptions_for_tickers(connection, [row["ticker"] for row in rows])
     companies = [row_to_company(row) for row in rows]
     for company in companies:
         company["industry"] = industries.get(company["ticker"], "")
+        company["description"] = descriptions.get(company["ticker"], "")
     return {
         "companies": companies,
         "pagination": {
@@ -3389,7 +3459,10 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
         ) / 2
     correlation, correlation_sample_size = size_score_correlation(all_successful)
 
-    payload["results"] = add_conclusions(run_id, rows[offset:offset + page_size]) if view == "ranking" else rows[offset:offset + page_size]
+    page_rows = add_conclusions(run_id, rows[offset:offset + page_size]) if view == "ranking" else rows[offset:offset + page_size]
+    with db_connect() as connection:
+        descriptions = descriptions_for_tickers(connection, [row.get("ticker") for row in page_rows if row.get("ticker")])
+    payload["results"] = [{**row, "description": descriptions.get(row.get("ticker"), "")} for row in page_rows]
     payload["result_page"] = {
         "page": page,
         "page_size": page_size,

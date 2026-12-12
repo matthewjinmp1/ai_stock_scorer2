@@ -209,6 +209,23 @@ which can be sorted and searched. To refresh by hand:
 ./fetch_industries_to_db.py
 ```
 
+### Company descriptions
+
+A Description column (runs and the Companies tab) says what each of the top 2,000 US
+companies does in 50 words or fewer; hover a cell for the full text. The text comes from
+Meta's Muse Ember 1.1 through OpenRouter, using its free variant
+(`meta/muse-ember-1.1:free`, $0 per token) and the `OPENROUTER_KEY` in `.env`. Each request
+covers 20 companies and requests go 4 seconds apart, under the free tier's 20 a minute;
+all 2,000 take about 100 requests and half an hour. Descriptions are saved in
+`companies.db` and never asked for again. About once a day the server asks only for
+companies that are new to the top 2,000 and have none yet (usually a request or two),
+logging to `description_refresh.log`. Opening a page never contacts OpenRouter.
+
+```bash
+./fetch_descriptions_to_db.py          # fill in missing ones
+./fetch_descriptions_to_db.py --redo   # rewrite all 2,000
+```
+
 ## Read-only IBKR cash
 
 Install `python3 -m pip install -r requirements.txt`. Keep TWS logged in with
