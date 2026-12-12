@@ -812,7 +812,14 @@ def _parse_companies(page_html):
         if "company-code" not in row and "company-name" not in row:
             continue
 
-        rank_match = re.search(r'<td[^>]*class="[^"]*rank-td[^"]*"[^>]*>\s*(\d+)', row, re.I)
+        # The rank cell can lead with a rank-change arrow ("<span class="mover up">1</span>2"),
+        # so read its data-sort value, else the last number in it.
+        rank_td = re.search(r'<td([^>]*class="[^"]*rank-td[^"]*"[^>]*)>(.*?)</td>', row, re.I | re.S)
+        rank_match = None
+        if rank_td:
+            rank_match = re.search(r'data-sort="(\d+)"', rank_td.group(1)) or re.search(
+                r"(\d+)\s*$", _clean(re.sub(r'<span[^>]*class="[^"]*mover[^"]*"[^>]*>.*?</span>', "", rank_td.group(2), flags=re.I | re.S))
+            )
         name_match = re.search(r'<div[^>]*class="[^"]*company-name[^"]*"[^>]*>(.*?)</div>', row, re.I | re.S)
         ticker_match = re.search(r'<div[^>]*class="[^"]*company-code[^"]*"[^>]*>(.*?)</div>', row, re.I | re.S)
         logo_match = re.search(r'<img[^>]+class="[^"]*company-logo[^"]*"[^>]+src="([^"]+)"', row, re.I)
@@ -822,6 +829,11 @@ def _parse_companies(page_html):
             continue
 
         values = [_clean(td) for td in tds]
+        # The price cell also holds the day's change; keep just the price.
+        price_match = re.search(r'<div[^>]*class="(?:[^"]*\s)?price(?:\s[^"]*)?"[^>]*>(.*?)</div>', tds[4], re.I | re.S)
+        price = _clean(price_match.group(1)) if price_match else values[4]
+        # The ticker cell carries a small rank badge: <span class="rank">2</span>MSFT.
+        ticker = _clean(re.sub(r'<span[^>]*class="[^"]*\brank\b[^"]*"[^>]*>.*?</span>', "", ticker_match.group(1), flags=re.I | re.S))
         country = re.sub(r"[^\x00-\x7F]+", "", values[-1]).strip()
         today = values[5]
         if "percentage-red" in tds[5] and not today.startswith("-"):
@@ -834,10 +846,10 @@ def _parse_companies(page_html):
             {
                 "rank": int(rank_match.group(1)),
                 "name": _clean(name_match.group(1)),
-                "ticker": _clean(ticker_match.group(1)),
+                "ticker": ticker,
                 "marketCap": values[3],
                 "marketCapValue": _number_from_market_cap(values[3]),
-                "price": values[4],
+                "price": price,
                 "today": today,
                 "country": country,
                 "logo": logo,

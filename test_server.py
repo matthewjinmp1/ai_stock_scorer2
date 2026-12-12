@@ -1109,6 +1109,24 @@ class PromptAndParsingTests(ServerTestCase):
         self.assertEqual(companies[0]["ticker"], "NVDA")
         self.assertEqual(companies[0]["logo"], "https://companiesmarketcap.com/img/company-logos/64/NVDA.png")
 
+    def test_parse_companies_handles_rank_arrows_ticker_badges_and_price_change(self):
+        # CompaniesMarketCap's December 2026 markup: a rank-change arrow in the rank cell,
+        # a rank badge inside the ticker, and the day's change inside the price cell.
+        html = """<table><tr><td class="fav"><img src="/img/fav.svg"></td>
+        <td class="rank-td td-right" data-sort="2"><span class="mover up responsive-hidden"><i class="arrow"></i> 1</span>2</td>
+        <td class="name-td"><div class="logo-container"><img loading="lazy" class="company-logo" src="/img/company-logos/64/MSFT.png"></div>
+        <div class="name-div"><a href="/microsoft/overview/"><div class="company-name">Microsoft</div><div class="company-code"><span class="rank">2</span>MSFT</div></a></div></td>
+        <td class="td-right" data-sort="3266857140224"><span class="currency-symbol-left">$</span>3.266 T</td>
+        <td class="td-right price-td" data-sort="43991"><div class="price">$439.91</div><div class="price-1d"><span class="percentage-red">0.38%</span></div></td>
+        <td data-sort="-38" class="rh-sm"><span class="percentage-red">0.38%</span></td>
+        <td class="p-0 sparkline-td red"><svg></svg></td><td>\U0001F1FA\U0001F1F8 <span class="responsive-hidden">USA</span></td></tr></table>"""
+        [company] = server._parse_companies(html)
+        self.assertEqual(
+            (company["rank"], company["ticker"], company["name"], company["price"], company["today"], company["country"]),
+            (2, "MSFT", "Microsoft", "$439.91", "-0.38%", "USA"),
+        )
+        self.assertEqual(company["marketCapValue"], 3_266_000_000_000)
+
     def test_fetch_all_companies_stops_on_first_empty_page(self):
         def page_html(start_rank):
             return "".join(
