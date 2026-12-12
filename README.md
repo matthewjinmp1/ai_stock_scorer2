@@ -212,7 +212,7 @@ which can be sorted and searched. To refresh by hand:
 ### Company descriptions
 
 A Description column (runs and the Companies tab) says what each of the top 2,000 US
-companies does in 50 words or fewer; hover a cell for the full text. The text comes from
+companies does in 50 words or fewer, shown in full on taller rows. The text comes from
 Meta's Muse Ember 1.1 through OpenRouter, using its free variant
 (`meta/muse-ember-1.1:free`, $0 per token) and the `OPENROUTER_KEY` in `.env`. Each request
 covers 20 companies and requests go 4 seconds apart, under the free tier's 20 a minute;
