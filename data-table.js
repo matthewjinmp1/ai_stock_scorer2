@@ -23,7 +23,10 @@ export function columnWidthCss(tableSelector, widths, keys) {
       const width = Math.round(Number(widths[key]));
       const cells = `${tableSelector} th[data-table-column="${key}"], ${tableSelector} td[data-table-column="${key}"]`;
       return `${cells} { box-sizing: border-box; width: ${width}px; min-width: ${width}px; max-width: ${width}px; overflow: hidden; text-overflow: ellipsis; }\n`
-        + `${tableSelector} td[data-table-column="${key}"] > * { max-width: 100%; }`;
+        + `${tableSelector} td[data-table-column="${key}"] > * { max-width: 100%; }\n`
+        // A button or link cell may run a little into the cell's padding when narrowed;
+        // it is still fully visible, so no "..." there (dots only mean cut-off text).
+        + `${tableSelector} td[data-table-column="${key}"]:has(> .details-link, > button) { text-overflow: clip; }`;
     })
     .join("\n");
 }

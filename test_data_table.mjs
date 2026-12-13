@@ -15,6 +15,7 @@ test('resized columns get fixed widths and unsized or hidden ones are left alone
   const css = columnWidthCss('table[data-resize-id="1"]', { company: 212.4, gone: 90, industry: 0 }, ['company', 'industry']);
   assert.match(css, /th\[data-table-column="company"\], table\[data-resize-id="1"\] td\[data-table-column="company"\] \{ box-sizing: border-box; width: 212px; min-width: 212px; max-width: 212px;/);
   assert.match(css, /td\[data-table-column="company"\] > \* \{ max-width: 100%; \}/);
+  assert.match(css, /td\[data-table-column="company"\]:has\(> \.details-link, > button\) \{ text-overflow: clip; \}/);
   assert.doesNotMatch(css, /industry|gone/);
   assert.equal(columnWidthCss('t', {}, ['a']), '');
 });
