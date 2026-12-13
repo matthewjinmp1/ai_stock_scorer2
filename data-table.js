@@ -14,6 +14,23 @@ export function reorderedColumns(order, source, target, after = false) {
   return next;
 }
 
+// CSS that holds resized columns at their dragged widths, header and cells alike. Content
+// wraps or is clipped to fit.
+export function columnWidthCss(tableSelector, widths, keys) {
+  return keys
+    .filter((key) => Number(widths?.[key]) > 0)
+    .map((key) => {
+      const width = Math.round(Number(widths[key]));
+      const cells = `${tableSelector} th[data-table-column="${key}"], ${tableSelector} td[data-table-column="${key}"]`;
+      return `${cells} { box-sizing: border-box; width: ${width}px; min-width: ${width}px; max-width: ${width}px; overflow: hidden; text-overflow: ellipsis; }\n`
+        + `${tableSelector} td[data-table-column="${key}"] > * { max-width: 100%; }`;
+    })
+    .join("\n");
+}
+
+const MIN_COLUMN_WIDTH = 40;
+let resizableTables = 0;
+
 function bindColumnDrag(headRow, move) {
   let source = null;
   let suppressClickUntil = 0;
@@ -24,6 +41,7 @@ function bindColumnDrag(headRow, move) {
   };
   headRow.addEventListener("dragstart", event => {
     const cell = event.target.closest("th[data-table-column]");
+    if (document.body.classList.contains("is-resizing-column")) { event.preventDefault(); return; }
     if (!cell) return;
     source = cell.dataset.tableColumn;
     event.dataTransfer.effectAllowed = "move";
@@ -66,6 +84,7 @@ export class DataTable {
     resetOrderButton = null,
     storageKey = null,
     orderStorageKey = null,
+    widthStorageKey = null,
     loadPreferences = null,
     savePreferences = null,
     onSort = null,
@@ -84,6 +103,15 @@ export class DataTable {
     this.resetOrderButton = resetOrderButton;
     this.storageKey = storageKey;
     this.orderStorageKey = orderStorageKey || `table-order:${location.pathname}:${this.body?.id || table.id}`;
+    // Column widths set by dragging a header's right edge, saved per table (and view).
+    this.widthStorageKey = widthStorageKey || `table-widths:${location.pathname}:${this.body?.id || table?.id || table?.className}`;
+    this.widthState = new Map();
+    if (table) {
+      resizableTables += 1;
+      table.dataset.resizeId = String(resizableTables);
+      this.widthStyle = document.createElement("style");
+      document.head.append(this.widthStyle);
+    }
     this.loadPreferences = loadPreferences;
     this.savePreferences = savePreferences;
     this.onSort = onSort;
@@ -225,8 +253,65 @@ export class DataTable {
     this.render();
   }
 
+  widths(scope = this.scope) {
+    if (!this.widthState.has(scope)) {
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(this.storageName(this.widthStorageKey, scope)));
+      } catch (_error) {
+        // No saved widths: columns size themselves.
+      }
+      this.widthState.set(scope, saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
+    }
+    return this.widthState.get(scope);
+  }
+
+  saveWidths() {
+    const widths = this.widths();
+    const name = this.storageName(this.widthStorageKey);
+    try {
+      if (Object.keys(widths).length) localStorage.setItem(name, JSON.stringify(widths));
+      else localStorage.removeItem(name);
+    } catch (_error) {
+      // Widths still apply on this page.
+    }
+  }
+
+  applyWidths() {
+    if (!this.widthStyle) return;
+    const css = columnWidthCss(
+      `table[data-resize-id="${this.table.dataset.resizeId}"]`,
+      this.widths(),
+      this.visibleColumns().map((column) => column.key)
+    );
+    if (this.widthStyle.textContent !== css) this.widthStyle.textContent = css;
+  }
+
+  startResize(grip, event) {
+    const cell = grip.closest("th");
+    const key = grip.dataset.tableResize;
+    const start = { x: event.clientX, width: cell.getBoundingClientRect().width };
+    grip.classList.add("is-active");
+    document.body.classList.add("is-resizing-column");
+    const move = (moveEvent) => {
+      this.widths()[key] = Math.max(MIN_COLUMN_WIDTH, Math.round(start.width + moveEvent.clientX - start.x));
+      this.applyWidths();
+    };
+    const end = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", end);
+      grip.classList.remove("is-active");
+      document.body.classList.remove("is-resizing-column");
+      this.resizeEndedAt = Date.now();
+      this.saveWidths();
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", end);
+  }
+
   render() {
     this.renderHeader();
+    this.applyWidths();
     this.renderBody();
     this.renderSelector();
   }
@@ -244,7 +329,8 @@ export class DataTable {
         const content = sortKey
           ? `<button class="sort-button${active ? " is-active" : ""}" type="button" data-table-sort="${escapeHtml(sortKey)}">${label}</button>`
           : label;
-        return `<th draggable="true" title="Drag to rearrange columns" data-table-column="${escapeHtml(column.key)}"${sortKey ? ` aria-sort="${ariaSort}"` : ""}${column.headerClass ? ` class="${escapeHtml(column.headerClass)}"` : ""}>${content}</th>`;
+        const grip = `<span class="column-resize-grip" data-table-resize="${escapeHtml(column.key)}" title="Drag to resize; double-click to reset" aria-hidden="true"></span>`;
+        return `<th draggable="true" title="Drag to rearrange columns" data-table-column="${escapeHtml(column.key)}"${sortKey ? ` aria-sort="${ariaSort}"` : ""}${column.headerClass ? ` class="${escapeHtml(column.headerClass)}"` : ""}>${content}${grip}</th>`;
       })
       .join("");
     // Rebuilding an unchanged header (every refresh) would swallow a click in progress.
@@ -368,7 +454,21 @@ export class DataTable {
       this.persistState();
       this.render();
     });
+    this.headRow?.addEventListener("mousedown", (event) => {
+      const grip = event.target.closest("[data-table-resize]");
+      if (!grip || event.button !== 0) return;
+      event.preventDefault(); // no text selection, and the header is not picked up for a move
+      this.startResize(grip, event);
+    });
+    this.headRow?.addEventListener("dblclick", (event) => {
+      const grip = event.target.closest("[data-table-resize]");
+      if (!grip) return;
+      delete this.widths()[grip.dataset.tableResize];
+      this.saveWidths();
+      this.applyWidths();
+    });
     this.headRow?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-table-resize]") || Date.now() - (this.resizeEndedAt || 0) < 300) return;
       const button = event.target.closest("[data-table-sort]");
       if (button && this.onSort) this.onSort(button.dataset.tableSort);
     });

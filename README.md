@@ -10,6 +10,9 @@ IBKR order baskets. Runs at http://localhost:3001.
   `common.js` and `theme.js`; all styling is in `styles.css` with light and dark tokens.
 - The Runs and Starred tabs are sortable, searchable tables (click a header to sort,
   again to flip). Stars toggle right in the table.
+- Every table's columns can be resized by dragging the right edge of a header
+  (double-click the edge to go back to the automatic width). Widths are saved per table
+  and synced across devices with the other settings.
 - A run's ranking page has a "Latest batch only" toggle (shown once a run has been
   extended) that lists just the stocks the last Extend added, keeping their rank in the
   whole run. Batches are recorded when a run is created or extended; older runs are
