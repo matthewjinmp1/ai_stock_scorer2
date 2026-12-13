@@ -1261,35 +1261,40 @@ async function extendCurrentRun() {
     statusEl.textContent = "Pick a saved run before extending.";
     return;
   }
-  const extensionLimit = Number(currentRun.extension_limit || currentRun.company_count || 0);
-  if (extensionLimit <= Number(currentRun.company_count || 0)) {
+  // Counts match Progress: stocks the run hides (delisted, or foreign listings
+  // labeled US) are left out here and added back when sent to the server.
+  const hidden = Number(currentRun.hidden_count || 0);
+  const currentCount = Math.max(0, Number(currentRun.company_count || 0) - hidden);
+  const extensionLimit = Math.max(0, Number(currentRun.extension_limit || currentRun.company_count || 0) - hidden);
+  if (extensionLimit <= currentCount) {
     statusEl.textContent = "This run already includes its entire stock universe.";
     return;
   }
-  const nextCount = Math.min(extensionLimit, Number(currentRun.company_count || 0) + 10);
+  const nextCount = Math.min(extensionLimit, currentCount + 10);
   const value = window.prompt(
-    `Extend to how many total stocks? Current total is ${currentRun.company_count}; this universe has ${extensionLimit}.`,
+    `Extend to how many total stocks? Current total is ${currentCount}; this universe has ${extensionLimit}.`,
     String(nextCount)
   );
   if (value === null) return;
 
-  const companyCount = Number(value);
-  if (!Number.isInteger(companyCount)) {
+  const visibleCount = Number(value);
+  if (!Number.isInteger(visibleCount)) {
     statusEl.textContent = "Enter a whole number of stocks.";
     return;
   }
-  if (companyCount <= Number(currentRun.company_count || 0)) {
-    statusEl.textContent = `Choose a stock count above ${currentRun.company_count}.`;
+  if (visibleCount <= currentCount) {
+    statusEl.textContent = `Choose a stock count above ${currentCount}.`;
     return;
   }
-  if (companyCount > extensionLimit) {
+  if (visibleCount > extensionLimit) {
     statusEl.textContent = `Choose a stock count no higher than ${extensionLimit}.`;
     return;
   }
+  const companyCount = visibleCount + hidden;
 
   extendButton.disabled = true;
   try {
-    const additionalCount = companyCount - Number(currentRun.company_count || 0);
+    const additionalCount = visibleCount - currentCount;
     if (!currentRun.is_subagent) {
       statusEl.textContent = "Estimating extension cost...";
       const confirmed = await confirmCostEstimate({
@@ -1304,7 +1309,7 @@ async function extendCurrentRun() {
       }
     }
 
-    statusEl.textContent = `Extending to ${companyCount} stocks...`;
+    statusEl.textContent = `Extending to ${visibleCount} stocks...`;
     const response = await fetch(`/api/runs/${currentRun.id}/extend`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

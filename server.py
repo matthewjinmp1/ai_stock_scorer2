@@ -2339,6 +2339,12 @@ def scoring_companies_for_run(run_id, listed_only=False):
     return scoring_companies(run["company_count"]) if run else []
 
 
+def is_hidden_listing(company):
+    """A foreign-exchange listing the source labels as US (e.g. OZON.ME). Runs hide
+    these (see hidden_run_tickers), so extending a run never adds them."""
+    return company.get("country") == "USA" and "." in (company.get("ticker") or "")
+
+
 def extension_companies_for_run(run_id, stock_list_id=None, existing=None):
     if existing is None:
         existing = scoring_companies_for_run(run_id)
@@ -2351,7 +2357,7 @@ def extension_companies_for_run(run_id, stock_list_id=None, existing=None):
     companies = list(existing)
     seen = {company["ticker"] for company in companies}
     for company in source:
-        if company["ticker"] in seen:
+        if company["ticker"] in seen or is_hidden_listing(company):
             continue
         companies.append(company)
         seen.add(company["ticker"])

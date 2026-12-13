@@ -1615,6 +1615,30 @@ class RunWorkerTests(ServerTestCase):
         self.assertEqual(extended["company_count"], 3)
         self.assertEqual(extended["company_tickers"], ["CCC", "AAA", "BBB"])
 
+    def test_extending_skips_foreign_listings_labeled_us(self):
+        with self.connect() as connection:
+            fetched_at = connection.execute("SELECT MAX(fetched_at) FROM companies").fetchone()[0]
+            connection.execute(
+                """INSERT INTO companies VALUES ('OZON.ME', 3, 'Ozon', '$ 9.52 B', 9520000000,
+                   '$42', '0.0%', 'USA', '', 'test', ?, ?)""",
+                (fetched_at, fetched_at),
+            )
+            connection.execute("UPDATE companies SET rank = 4 WHERE ticker = 'CCC'")
+            connection.commit()
+        server.start_scoring_worker_process = lambda run_id, start_index=0: 12345
+        run_id = server.create_scoring_run(
+            "Extend Past Ozon", "Score COMPANY", MODEL, company_count=2, reasoning_mode="none"
+        )
+        with self.connect() as connection:
+            connection.execute("UPDATE scoring_runs SET status = 'completed' WHERE id = ?", (run_id,))
+            connection.commit()
+
+        before = server.get_run(run_id)
+        extended = server.extend_scoring_run(run_id, 3)
+
+        self.assertEqual(before["extension_limit"], 3)
+        self.assertEqual(extended["company_tickers"], ["AAA", "BBB", "CCC"])
+
     def test_run_universe_can_change_to_a_superset(self):
         original = server.save_stock_list("Original", ["CCC", "AAA"])
         superset = server.save_stock_list("Expanded", ["BBB", "CCC", "AAA"])
