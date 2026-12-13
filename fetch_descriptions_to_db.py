@@ -12,6 +12,7 @@ asks again for every company. The server runs it about once a day when any are m
 """
 import argparse
 import fcntl
+import http.client
 import json
 import os
 import re
@@ -135,7 +136,8 @@ def ask(batch, key, attempts=4):
                 raise
             # 429: the free tier's per-minute limit; wait it out.
             time.sleep(60 if exc.code == 429 else 15 * attempt)
-        except (urllib.error.URLError, TimeoutError, RuntimeError, KeyError, IndexError, json.JSONDecodeError):
+        # Dropped connections (reset, timeout, cut-off reply) and bad replies are retried.
+        except (OSError, http.client.HTTPException, RuntimeError, KeyError, IndexError, json.JSONDecodeError):
             if attempt == attempts:
                 raise
             time.sleep(15 * attempt)

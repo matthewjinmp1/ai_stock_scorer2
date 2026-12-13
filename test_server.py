@@ -1,4 +1,5 @@
 import csv
+import io
 import json
 import os
 import sqlite3
@@ -2620,6 +2621,15 @@ class DescriptionTests(ServerTestCase):
         self.assertEqual(fetch.trim_words("One two three four five six seven eight. Nine ten eleven twelve.", 10),
                          "One two three four five six seven eight.")
         self.assertEqual(fetch.trim_words("Short. " + " ".join(["more"] * 20), 10), "Short. more more more more more more more more more…")
+
+    def test_a_dropped_connection_is_retried(self):
+        import fetch_descriptions_to_db as fetch
+        reply = mock.MagicMock()
+        reply.__enter__.return_value = io.BytesIO(json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode())
+        with mock.patch.object(fetch.urllib.request, "urlopen", side_effect=[ConnectionResetError(54, "reset"), reply]) as urlopen, \
+                mock.patch.object(fetch.time, "sleep"):
+            self.assertEqual(fetch.ask([("AAA", "Alpha")], "key"), "{}")
+        self.assertEqual(urlopen.call_count, 2)
 
     def test_only_us_companies_without_one_are_asked(self):
         import fetch_descriptions_to_db as fetch
