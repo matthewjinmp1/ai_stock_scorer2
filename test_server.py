@@ -232,7 +232,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "sec", "actions"],
         )
 
     def test_previous_column_preferences_add_price_chart_before_details(self):
@@ -250,7 +250,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "sec", "actions"],
         )
 
     def test_previous_column_preferences_add_dashboard_before_details(self):
@@ -271,7 +271,7 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference(),
-            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "actions"],
+            ["scorePercentile", "confidence", "company", "industry", "description", "model", "conclusion", "search", "chart", "dashboard", "sec", "actions"],
         )
 
     def test_version_7_ranking_columns_add_conclusion_before_search(self):
@@ -287,7 +287,24 @@ class AppPreferenceTests(ServerTestCase):
 
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "industry", "description", "model", "conclusion", "search", "time"],
+            ["score", "company", "industry", "description", "model", "conclusion", "search", "sec", "time"],
+        )
+
+    def test_version_11_columns_gain_sec_lookup_after_dashboard(self):
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)",
+                (
+                    server.RUN_TABLE_COLUMNS_PREFERENCE_KEYS["ranking"],
+                    json.dumps({"version": 11, "columns": ["score", "company", "dashboard", "actions"]}),
+                    int(time.time()),
+                ),
+            )
+            connection.commit()
+
+        self.assertEqual(
+            server.get_run_table_columns_preference("ranking"),
+            ["score", "company", "dashboard", "sec", "actions"],
         )
 
     def test_saved_column_order_places_new_column_after_its_default_neighbour(self):
@@ -318,7 +335,7 @@ class AppPreferenceTests(ServerTestCase):
                 )
                 connection.commit()
             # Ranking also gains Industry (version 10); the failed view does not.
-            expected = ["score", "company", "marketCap", "industry", "description", "model", "time"] if view == "ranking" else ["score", "company", "marketCap", "model", "time"]
+            expected = ["score", "company", "marketCap", "industry", "description", "model", "time", "sec"] if view == "ranking" else ["score", "company", "marketCap", "model", "time", "sec"]
             self.assertEqual(server.get_run_table_columns_preference(view), expected)
 
     def test_run_results_show_model_and_sort_by_it(self):
@@ -2627,7 +2644,7 @@ class IndustryTests(ServerTestCase):
             connection.commit()
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "marketCap", "industry", "description", "model"],
+            ["score", "company", "marketCap", "industry", "description", "model", "sec"],
         )
 
 
@@ -2691,7 +2708,7 @@ class DescriptionTests(ServerTestCase):
             connection.commit()
         self.assertEqual(
             server.get_run_table_columns_preference("ranking"),
-            ["score", "company", "industry", "description", "model"],
+            ["score", "company", "industry", "description", "model", "sec"],
         )
 
 

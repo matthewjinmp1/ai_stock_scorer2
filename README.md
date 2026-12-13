@@ -19,7 +19,12 @@ IBKR order baskets. Runs at http://localhost:3001.
   split where scoring paused for over an hour. The choice is remembered.
 - Search (ranking and Companies) matches the start of words in the name, ticker or
   industry, so "ice" finds ICE but not every "Services" company.
-- Progress counts leave out hidden stocks (997/997, not 1000/1000).
+- Progress counts leave out hidden stocks (997/997, not 1000/1000). The Extend box counts the same
+  way, and extending never adds foreign listings labeled US.
+- The SEC Lookup column (Companies and run tables) opens the ticker in the SEC Lookup app
+  (port 3010). It and the Stock Dashboard link use the page's own host name, so they work
+  over Tailscale too. Opening one makes that app fetch the company from SEC EDGAR if it
+  isn't cached.
 - "Last scored" takes a number and lists only that many of the most recently scored
   stocks (also remembered; Clear filter resets it).
 - The server only serves page files (HTML, CSS, JS, images) from the app folder.

@@ -220,6 +220,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "search",
     "chart",
     "dashboard",
+    "sec",
     "actions",
 )
 PINNED_CONFIDENCE_RUN_KEY = "pinned_confidence_run_id"
@@ -1530,6 +1531,14 @@ def get_run_table_columns_preference(view="ranking"):
             after = next((key for key in ("industry", "marketCap", "company") if key in valid_columns), None)
             valid_columns.insert(valid_columns.index(after) + 1 if after else len(valid_columns), "description")
         migrated = True
+    if stored_version < 12:
+        if "sec" not in valid_columns:
+            after = next((key for key in ("dashboard", "chart", "search") if key in valid_columns), None)
+            before = "actions" if "actions" in valid_columns else None
+            insert_at = (valid_columns.index(after) + 1 if after
+                         else valid_columns.index(before) if before else len(valid_columns))
+            valid_columns.insert(insert_at, "sec")
+        migrated = True
     if migrated:
         save_run_table_columns_preference(valid_columns, view)
     elif valid_columns:
@@ -1564,7 +1573,7 @@ def save_run_table_columns_preference(columns, view="ranking"):
             """,
             (
                 preference_key,
-                json.dumps({"version": 11, "columns": selected_columns}),
+                json.dumps({"version": 12, "columns": selected_columns}),
                 int(time.time()),
             ),
         )

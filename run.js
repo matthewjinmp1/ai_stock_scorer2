@@ -1,5 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
-import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, progressCounts, searchMatches, statusClass, timeAgo, watchForReload } from "./common.js";
+import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, localAppUrl, mountHeader, progress, progressCounts, searchMatches, secLookupUrl, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -254,7 +254,8 @@ const runResultsTable = new DataTable({
       : "" },
     { key: "search", label: "Search", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`what does ${result.company_name} (ticker: ${result.ticker}) do`)}`, "Search") },
     { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`${result.ticker} stock`)}`, "Chart") },
-    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => externalLink(`http://localhost:3000/?ticker=${encodeURIComponent(result.ticker)}`, "Dashboard", "Open stock dashboard") },
+    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => externalLink(localAppUrl(3000, `/?ticker=${encodeURIComponent(result.ticker)}`), "Dashboard", "Open stock dashboard") },
+    { key: "sec", label: "SEC Lookup", cellClass: "search-cell", render: (result) => externalLink(secLookupUrl(result.ticker), "SEC", "Open in SEC Lookup") },
     { key: "actions", label: "Details", cellClass: "details-cell", render: (result) => `<button class="details-link" type="button" data-details-url="${resultUrl(result)}">Details</button>` },
     { key: "redrive", label: "Redrive", configurable: false, pinned: "end", cellClass: "failed-redrive-column table-action-cell", available: (_context, view) => view === "failed", render: (result) => `<button class="details-link row-redrive-button" type="button" data-redrive-ticker="${escapeHtml(result.ticker)}" ${currentRun?.status === "stop_requested" ? "disabled" : ""}>Redrive</button>` },
   ],

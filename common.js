@@ -207,6 +207,22 @@ export function industryCell(industry) {
 }
 
 // What the company does (Muse Ember 1.1, 50 words or fewer), shown in full and wrapped.
+/** Another local app on this machine, on the same host name the page was opened with
+ * (localhost or the Tailscale name), so links work from any device. */
+export function localAppUrl(port, path = "/") {
+  return `${location.protocol}//${location.hostname}:${port}${path}`;
+}
+
+/** The SEC Lookup app (port 3010) opened on a ticker. */
+export function secLookupUrl(ticker) {
+  return localAppUrl(3010, `/#${encodeURIComponent(ticker || "")}`);
+}
+
+export function secLookupLink(ticker) {
+  if (!ticker) return "--";
+  return `<a class="details-link" href="${escapeHtml(secLookupUrl(ticker))}" target="_blank" rel="noopener" data-external-link title="Open ${escapeHtml(ticker)} in SEC Lookup">SEC</a>`;
+}
+
 export function descriptionCell(description) {
   if (!description) return "--";
   return `<span class="description-cell">${escapeHtml(description)}</span>`;
