@@ -2300,11 +2300,13 @@ def hidden_counts_by_run(connection):
 
 def search_matches(query, *texts):
     """True when the query starts a word in any of the texts ("ice" finds ICE or "Ice Cream",
-    not "Services"; "h&r" finds H&R Block). The query is already lower-case."""
-    if not query:
+    not "Services"; "h&r" finds H&R Block). Commas separate alternatives: "msft, amzn" finds
+    either. The query is already lower-case."""
+    terms = [term.strip() for term in str(query or "").split(",") if term.strip()]
+    if not terms:
         return True
-    pattern = re.compile(r"(?<![a-z0-9])" + re.escape(query))
-    return any(pattern.search(str(text or "").lower()) for text in texts)
+    lowered = [str(text or "").lower() for text in texts]
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(term), text) for term in terms for text in lowered)
 
 
 def _sql_word_match(text, query):

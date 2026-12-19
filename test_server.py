@@ -2578,6 +2578,13 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(server.search_matches("brk", "BRK-B"))
         self.assertTrue(server.search_matches("financial", "Moody's", "MCO", "Financial Services"))
         self.assertTrue(server.search_matches("", "anything"))
+
+    def test_commas_separate_alternatives(self):
+        self.assertTrue(server.search_matches("msft, amzn", "Microsoft", "MSFT"))
+        self.assertTrue(server.search_matches("msft, amzn", "Amazon", "AMZN"))
+        self.assertFalse(server.search_matches("msft, amzn", "Apple", "AAPL"))
+        self.assertTrue(server.search_matches("msft,", "Microsoft", "MSFT"))
+        self.assertTrue(server.search_matches(" , ", "anything"))
         self.assertTrue(server.search_matches("(x", "Odd (x) name"))
 
 

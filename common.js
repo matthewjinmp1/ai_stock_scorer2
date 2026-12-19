@@ -142,11 +142,15 @@ export function progress(run) {
 }
 
 /** Same rule as the server's search: the query has to start a word ("ice" finds ICE, not "Services"). */
+// Commas separate alternatives: "msft, amzn" finds either.
 export function searchMatches(query, ...texts) {
-  if (!query) return true;
-  const escaped = query.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(^|[^a-z0-9])${escaped}`);
-  return texts.some((text) => pattern.test(String(text ?? "").toLowerCase()));
+  const terms = String(query ?? "").toLowerCase().split(",").map((term) => term.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const lowered = texts.map((text) => String(text ?? "").toLowerCase());
+  return terms.some((term) => {
+    const pattern = new RegExp(`(^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+    return lowered.some((text) => pattern.test(text));
+  });
 }
 
 export function statusClass(status) {
