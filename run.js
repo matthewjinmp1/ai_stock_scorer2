@@ -1250,7 +1250,7 @@ async function deleteCurrentRun() {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Could not archive run");
-    window.location.href = "/";
+    window.location.href = "/#runs";
   } catch (error) {
     statusEl.textContent = error.message;
     deleteButton.disabled = false;
