@@ -168,6 +168,21 @@ on each stock's Details page.
 Reasoning, token limit, low cost mode and the response cache are hidden in the form
 because nothing uses them.
 
+### Scoring with bare Claude sessions (cheapest)
+
+```bash
+./score_with_claude.py RUN_ID --limit 10
+```
+
+Fills a waiting run using the Claude plan, one fresh `claude -p` session per stock that gets
+only the run's prompt. A stock takes about 3,000 tokens (about 5 cents at API prices for Opus
+5.6 at high effort) instead of about 58,000 for a Claude Code subagent, which also loads tools,
+skills, `CLAUDE.md` and recent chat messages that could sway the score. It scores 4 at a time
+(`--workers`) and saves each answer as it arrives. `--model` takes a full model id and `--effort`
+a level. It stops at a plan limit; run it again to carry on with the stocks still waiting. Needs
+a one-time `claude /login` in a terminal. It ignores the `ANTHROPIC_*` variables in the shell
+profile, which point `claude` at OpenRouter.
+
 ## Count lines of code
 
 Count source lines by module and language:
