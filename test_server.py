@@ -2441,6 +2441,24 @@ class SubagentRunTests(ServerTestCase):
             listed = next(item for item in server.list_runs() if item["id"] == run_id)
             self.assertEqual(listed["hidden_count"], 2)
 
+    def test_inactive_us_stocks_stay_out_of_lists_universes_and_companies(self):
+        list_id = server.save_stock_list("Mixed", ["AAA", "BBB", "CCC"])["id"]
+        self.save_sec_listings({"AAA": "Nasdaq", "BBB": "OTC"})
+        with mock.patch.object(server.sec_listings, "MIN_TICKERS", 1):
+            self.assertEqual([c["ticker"] for c in server.get_stock_list(list_id)["companies"]], ["AAA", "CCC"])
+            self.assertEqual([c["ticker"] for c in server.db_companies()], ["AAA", "CCC"])
+            self.assertEqual(len(server.db_companies(active_only=False)), 3)
+            page = server.paginated_companies(1, 100)
+            self.assertEqual([c["ticker"] for c in page["companies"]], ["AAA", "CCC"])
+            self.assertEqual(page["pagination"]["universe_total"], 2)
+            with self.assertRaisesRegex(ValueError, "Not traded on a US stock exchange.*BBB"):
+                server.save_stock_list("Has OTC", ["AAA", "BBB"])
+            with mock.patch.object(server, "start_scoring_worker_process"):
+                run_id = server.create_scoring_run(
+                    "From list", "Evaluate COMPANY and output score: xx", "subagents", stock_list_id=list_id
+                )
+            self.assertEqual([c["ticker"] for c in server.scoring_companies_for_run(run_id)], ["AAA", "CCC"])
+
     def test_stock_whose_ticker_moves_to_another_country_is_hidden(self):
         with mock.patch.object(server, "start_scoring_worker_process"):
             run_id = server.create_scoring_run(

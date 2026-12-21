@@ -212,7 +212,9 @@ Once a day the server downloads the SEC's ticker file
 (`company_tickers_exchange.json`, one request, with `SEC_CONTACT` from `.env` in the
 User-Agent as the SEC asks) into `data/sec_listings.json`. A US stock whose ticker is not on
 it (delisted, merged, bought out or not SEC-registered), or is listed only over the counter,
-is hidden from runs like the cases above, and new runs and extensions skip it. A failed
+is hidden from runs like the cases above, and kept out everywhere else too: new runs,
+extensions, stock lists (All US Stocks included; a member that stops trading drops out), the
+Companies tab, and adding it to a list by ticker (refused with the reason). A failed
 download keeps the last file; before any file is saved nothing is hidden this way.
 
 ### Industry tags

@@ -1774,9 +1774,10 @@ def add_score_percentiles(results):
 
 
 def db_companies(active_only=True):
-    # Every saved company is current: a full refresh drops companies that left the
-    # listing, and the daily top-2,000 refresh leaves the rest at their last values.
-    # (active_only is kept for callers; it no longer narrows to the latest fetch.)
+    # A full refresh drops companies that left the listing, and the daily top-2,000 refresh
+    # leaves the rest at their last values. active_only also leaves out US companies that
+    # don't trade on a US exchange (see is_hidden_listing), so nothing picks them; pass
+    # False to see every saved company (e.g. to name a rejected ticker).
     where_clause = ""
     with db_connect() as connection:
         rows = connection.execute(
@@ -1787,7 +1788,16 @@ def db_companies(active_only=True):
             ORDER BY rank
             """
         ).fetchall()
-    return [row_to_company(row) for row in rows]
+    companies = [row_to_company(row) for row in rows]
+    return [company for company in companies if not is_hidden_listing(company)] if active_only else companies
+
+
+def inactive_us_tickers(connection):
+    """US companies in the listing that don't trade on a US exchange (see is_hidden_listing)."""
+    rows = connection.execute(
+        "SELECT ticker, country FROM companies WHERE country IN (?, ?)", US_COUNTRIES
+    ).fetchall()
+    return [row["ticker"] for row in rows if is_hidden_listing(dict(row))]
 
 
 def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direction="asc", country=""):
@@ -1805,6 +1815,12 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
     sort_column = sort_columns.get(sort_key, "rank")
     where_parts = ["1 = 1"]
     parameters = []
+    with db_connect() as connection:
+        inactive = inactive_us_tickers(connection)
+    if inactive:
+        # Delisted, bought-out and OTC-only US stocks stay out of the Companies tab too.
+        where_parts.append(f"ticker NOT IN ({', '.join('?' for _ in inactive)})")
+        parameters.extend(inactive)
     if query:
         where_parts.append(
             """(word_match(name, ?) OR word_match(ticker, ?)
@@ -1820,7 +1836,7 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
 
     with db_connect() as connection:
         connection.create_function("word_match", 2, _sql_word_match, deterministic=True)
-        universe_total = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+        universe_total = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0] - len(inactive)
         total = connection.execute(
             f"SELECT COUNT(*) FROM companies WHERE {where_clause}", parameters
         ).fetchone()[0]
@@ -1889,6 +1905,12 @@ def companies_for_tickers(tickers):
     missing = [ticker for ticker in requested if ticker not in companies]
     if missing:
         raise ValueError(f"Unknown ticker{'s' if len(missing) != 1 else ''}: {', '.join(missing)}")
+    inactive = [ticker for ticker in requested if is_hidden_listing(companies[ticker])]
+    if inactive:
+        raise ValueError(
+            f"Not traded on a US stock exchange (delisted, bought out, over the counter or a foreign "
+            f"listing): {', '.join(inactive)}"
+        )
     return [companies[ticker] for ticker in requested]
 
 
@@ -1921,7 +1943,8 @@ def get_stock_list(list_id):
             (list_id,),
         ).fetchall()
     payload = dict(stock_list)
-    payload["companies"] = [row_to_company(row) for row in rows]
+    # Members that stopped trading on a US exchange drop out of the list (and its runs).
+    payload["companies"] = [company for company in map(row_to_company, rows) if not is_hidden_listing(company)]
     payload["company_count"] = len(payload["companies"])
     return payload
 
