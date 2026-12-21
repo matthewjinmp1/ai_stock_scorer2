@@ -35,5 +35,12 @@
     };
   });
   window.addEventListener("hashchange", save);
+  // With several tabs open, the one you are looking at is the page you are on, not the one
+  // that loaded last. pageshow covers coming back with the Back button.
+  window.addEventListener("focus", save);
+  window.addEventListener("pageshow", save);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") save();
+  });
   save();
 })();
