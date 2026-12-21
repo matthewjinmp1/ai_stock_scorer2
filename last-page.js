@@ -26,7 +26,7 @@
         var here = "/" + location.hash;
         // Same-site paths only ("/run.html?id=5", "/#runs"); "//host" would leave the app.
         if (saved && saved !== here && saved.charAt(0) === "/" && saved.charAt(1) !== "/") {
-          location.replace(saved);
+          location.replace(withoutScroll(saved));
           return;
         }
       }
@@ -34,9 +34,20 @@
     save();
   }
 
+  // Pages note how far down you were ("y=9467") so Back from a stock returns to that row.
+  // A page reopened later starts at the top instead, so that is not part of the place.
+  function withoutScroll(page) {
+    var match = page.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
+    if (!match || !match[2]) return page;
+    var params = new URLSearchParams(match[2]);
+    params.delete("y");
+    var search = params.toString();
+    return match[1] + (search ? "?" + search : "") + (match[3] || "");
+  }
+
   function save() {
     // On the home page keep only the tab: "?editRun=" is a one-off action, not a place.
-    var page = isHome ? "/" + location.hash : location.pathname + location.search + location.hash;
+    var page = isHome ? "/" + location.hash : withoutScroll(location.pathname + location.search + location.hash);
     try {
       if (localStorage.getItem(KEY) !== page) localStorage.setItem(KEY, page);
     } catch (error) {}
