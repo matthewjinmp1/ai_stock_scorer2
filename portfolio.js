@@ -262,29 +262,40 @@ const portfolioTable = new DataTable({
     {
       key: "adjustedMarketCap",
       label: "Adjusted Weight Basis",
-      render: (holding, _index, context) => context.baseWeighting === "equal"
-        ? `${formatNumber(holding.adjusted_weighting_value ?? holding.adjusted_market_cap, 2)}x`
-        : formatMarketCap(holding.adjusted_weighting_value ?? holding.adjusted_market_cap),
+      render: (holding, _index, context) => {
+        const value = holding.adjusted_weighting_value ?? holding.adjusted_market_cap;
+        if (context.baseWeighting === "equal") return `${formatNumber(value, 2)}x`;
+        // Square root of the market cap in $ billions, so the numbers stay readable.
+        if (context.baseWeighting === "sqrt_market_cap") return `${formatNumber(value / Math.sqrt(1e9), 2)} √$B`;
+        return formatMarketCap(value);
+      },
     },
     { key: "weight", label: "Weight", cellClass: "portfolio-weight", render: (holding) => `${formatNumber(holding.portfolio_weight, 4)}%` },
     { key: "weightUplift", label: "Weight Uplift", cellClass: "portfolio-weight", render: (holding) => `${formatNumber(holding.weight_uplift, 2)}x` },
   ],
 });
 
+const BASE_WEIGHTINGS = {
+  market_cap: { label: "Market Cap", phrase: "market-cap" },
+  sqrt_market_cap: { label: "√ Market Cap", phrase: "square-root-of-market-cap" },
+  equal: { label: "Equal Weight", phrase: "equal" },
+};
+
 function renderPortfolio(portfolio) {
   exportPortfolio = portfolio;
   exportOrders = draftOrders(portfolio.holdings);
   renderIbkrOrders();
   document.querySelector("#openIbkrExport").disabled = false;
-  const baseWeighting = portfolio.base_weighting === "equal" ? "equal" : "market_cap";
+  const baseWeighting = Object.hasOwn(BASE_WEIGHTINGS, portfolio.base_weighting)
+    ? portfolio.base_weighting
+    : "market_cap";
   document.title = `${portfolio.name} - Portfolio`;
   document.querySelector("#portfolioTitle").textContent = portfolio.name;
   document.querySelector("#portfolioSubtitle").textContent =
-    `Top ${formatNumber(portfolio.market_cap_limit, 0)} by market cap, then scores at or above the ${formatNumber(portfolio.minimum_score_percentile)}th percentile, starting from ${baseWeighting === "equal" ? "equal" : "market-cap"} weights.`;
+    `Top ${formatNumber(portfolio.market_cap_limit, 0)} by market cap, then scores at or above the ${formatNumber(portfolio.minimum_score_percentile)}th percentile, starting from ${BASE_WEIGHTINGS[baseWeighting].phrase} weights.`;
   document.querySelector("#portfolioRun").textContent = portfolio.run_name;
   document.querySelector("#portfolioUniverse").textContent = `Top ${formatNumber(portfolio.market_cap_limit, 0)}`;
-  document.querySelector("#portfolioBaseWeighting").textContent =
-    baseWeighting === "equal" ? "Equal Weight" : "Market Cap";
+  document.querySelector("#portfolioBaseWeighting").textContent = BASE_WEIGHTINGS[baseWeighting].label;
   document.querySelector("#portfolioPercentile").textContent = `${formatNumber(portfolio.minimum_score_percentile)}th`;
   document.querySelector("#portfolioMultiplier").textContent = `${formatNumber(portfolio.maximum_multiplier)}x`;
   document.querySelector("#portfolioHoldingCount").textContent = formatNumber(portfolio.holding_count, 0);

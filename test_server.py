@@ -2211,6 +2211,19 @@ class PortfolioTests(ServerTestCase):
         self.assertAlmostEqual(portfolio["holdings"][0]["weight_uplift"], 1.6)
         self.assertAlmostEqual(portfolio["holdings"][1]["weight_uplift"], 0.4)
 
+    def test_portfolio_can_start_from_square_root_of_market_cap(self):
+        portfolio = server.calculate_portfolio(
+            self.scored_run(), "Square Root", 3, 50, 4, "sqrt_market_cap"
+        )
+
+        # Market caps are 60:40, so the bases are sqrt(60):sqrt(40), then 4x and 1x.
+        self.assertEqual(portfolio["base_weighting"], "sqrt_market_cap")
+        self.assertEqual([holding["ticker"] for holding in portfolio["holdings"]], ["AAA", "BBB"])
+        self.assertAlmostEqual(portfolio["holdings"][0]["base_weight"], 55.0510257)
+        self.assertAlmostEqual(portfolio["holdings"][1]["base_weight"], 44.9489743)
+        self.assertAlmostEqual(portfolio["holdings"][0]["portfolio_weight"], 83.0479153)
+        self.assertAlmostEqual(portfolio["holdings"][1]["portfolio_weight"], 16.9520847)
+
     def test_portfolio_rejects_unknown_starting_weights(self):
         with self.assertRaisesRegex(ValueError, "Starting weights"):
             server.calculate_portfolio(

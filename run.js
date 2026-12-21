@@ -1369,9 +1369,11 @@ function showPortfolioBuilder() {
 }
 
 function updatePortfolioRuleSummary() {
-  const baseDescription = portfolioBaseWeighting.value === "equal"
-    ? "Eligible stocks start at equal weight."
-    : "Eligible stocks start at market-cap weight.";
+  const baseDescription = {
+    equal: "Eligible stocks start at equal weight.",
+    sqrt_market_cap:
+      "Eligible stocks start at the square root of their market cap: a company 100 times bigger starts at 10 times the weight.",
+  }[portfolioBaseWeighting.value] || "Eligible stocks start at market-cap weight.";
   portfolioRuleSummary.textContent =
     `${baseDescription} The multiplier rises linearly to the maximum at the 100th score percentile.`;
 }

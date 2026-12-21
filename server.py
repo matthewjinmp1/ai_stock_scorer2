@@ -3134,8 +3134,11 @@ def calculate_portfolio(
     if not 1 <= maximum_multiplier <= 100:
         raise ValueError("Maximum score multiplier must be from 1 to 100.")
     base_weighting = str(base_weighting or "market_cap").strip().lower()
-    if base_weighting not in {"market_cap", "equal"}:
-        raise ValueError("Starting weights must be market cap weighted or equal weighted.")
+    if base_weighting not in {"market_cap", "sqrt_market_cap", "equal"}:
+        raise ValueError(
+            "Starting weights must be market cap weighted, square root of market cap "
+            "weighted, or equal weighted."
+        )
 
     with db_connect() as connection:
         run = connection.execute(
@@ -3196,9 +3199,12 @@ def calculate_portfolio(
                 ) / percentile_span
                 multiplier = 1 + percentile_progress * (maximum_multiplier - 1)
             holding["score_multiplier"] = multiplier
-            holding["weighting_base_value"] = (
-                holding["market_cap_value"] if base_weighting == "market_cap" else 1
-            )
+            if base_weighting == "market_cap":
+                holding["weighting_base_value"] = holding["market_cap_value"]
+            elif base_weighting == "sqrt_market_cap":
+                holding["weighting_base_value"] = math.sqrt(holding["market_cap_value"])
+            else:
+                holding["weighting_base_value"] = 1
             holding["adjusted_weighting_value"] = (
                 holding["weighting_base_value"] * multiplier
             )
