@@ -220,6 +220,7 @@
           aria-selected="true"
           data-result-view="ranking"
         >Ranking <span id="rankingTabCount">0</span></button>
+        <button id="marketCapTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="marketCapWrap" data-result-view="marketcap" tabindex="-1">Market Cap <span id="marketCapTabCount">0</span></button>
         <button
           id="failedTab"
           class="result-view-tab"
@@ -373,6 +374,39 @@
         <p class="provider-stats-note">
           Not reported means the request ended before OpenRouter returned a provider name. Trace visibility only counts reasoning text exposed by the model API.
         </p>
+      </section>
+      <section id="marketCapWrap" aria-label="Score stats by market cap range" hidden>
+        <div class="results-bar">
+          <form id="marketCapRangeForm" class="filter-toolbar market-cap-form" autocomplete="off">
+            <label>
+              <span>From</span>
+              <input id="marketCapFromInput" type="text" inputmode="decimal" placeholder="10B" title="Lowest market cap, included. Use M, B or T (plain numbers are billions). Leave empty for no lower limit." />
+            </label>
+            <label>
+              <span>To</span>
+              <input id="marketCapToInput" type="text" inputmode="decimal" placeholder="50B" title="Highest market cap, not included. Leave empty for no upper limit." />
+            </label>
+            <button class="secondary-button" type="submit">Add range</button>
+            <button id="defaultMarketCapRangesButton" class="secondary-button" type="button" title="Replace your ranges with the standard size bands">Default ranges</button>
+            <p id="marketCapStatus" class="filter-status"></p>
+          </form>
+          <section class="table-display-tools" aria-label="Market cap table display options">
+            <details id="marketCapColumnSelector" class="column-selector">
+              <summary>Columns</summary>
+              <div class="column-selector-menu">
+                <div id="marketCapColumnSelectorOptions" class="column-selector-options"></div>
+                <button id="resetMarketCapColumnsButton" class="column-reset-button" type="button">Show all</button>
+                <button id="resetMarketCapColumnOrderButton" class="column-reset-button" type="button">Reset order</button>
+              </div>
+            </details>
+          </section>
+        </div>
+        <div class="table-wrap">
+          <table id="marketCapTable" class="market-cap-table"><thead><tr></tr></thead><tbody id="marketCapRows"></tbody></table>
+          <p class="provider-stats-note">
+            Percentiles rank each stock against every scored stock in this run, so in the whole run half the stocks are at the 50th percentile or above. Market caps are as of scoring. A range includes its lower limit and stops just below its upper one.
+          </p>
+        </div>
       </section>
       <nav id="resultsPagination" class="pagination" aria-label="Run result pages">
         <button id="resultsPreviousButton" class="secondary-button" type="button">Previous</button>

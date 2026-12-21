@@ -1091,6 +1091,12 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .provider-name { font-weight: 600; }
 .provider-stats-note { padding: 10px 14px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; }
 
+.market-cap-form label,
+.market-cap-form label:nth-child(2) { flex: 0 1 120px; }
+.market-cap-table .market-cap-all-row td { font-weight: 600; }
+.market-cap-table .market-cap-range-cell { font-weight: 600; }
+.market-cap-table .muted { color: var(--muted); }
+
 /* ---------- Detail pages ---------- */
 .detail-toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
 .compact-hero h1 { font-size: 22px; }

@@ -3365,6 +3365,26 @@ def size_score_correlation(results):
     return covariance / denominator, len(points)
 
 
+def run_market_cap_points(run_id):
+    """Every scored stock in a run with its score, run percentile and market cap (as of
+    scoring), for the run page's Market Cap tab. Small enough to send whole."""
+    payload = get_run(run_id, include_raw_response=False)
+    if not payload:
+        return None
+    points = []
+    for result in payload["results"]:
+        if result.get("score") is None or result.get("error"):
+            continue
+        points.append({
+            "ticker": result.get("ticker"),
+            "company": result.get("company_name"),
+            "score": float(result["score"]),
+            "percentile": result.get("score_percentile"),
+            "market_cap": result.get("market_cap_value"),
+        })
+    return {"run_id": run_id, "points": points}
+
+
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
                   direction="asc", query="", score_target=None, batch="", last=None):
     payload = get_run(run_id, include_raw_response=False)
@@ -5638,6 +5658,16 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json({"error": "Run not found"}, 404)
                 return
             self.send_json(pending)
+            return
+
+        market_cap_match = re.fullmatch(r"/api/runs/(\d+)/market-cap-points", parsed.path)
+        if market_cap_match:
+            ensure_scoring_schema()
+            points = run_market_cap_points(int(market_cap_match.group(1)))
+            if points is None:
+                self.send_json({"error": "Run not found"}, 404)
+                return
+            self.send_json(points)
             return
 
         universe_options_match = re.fullmatch(r"/api/runs/(\d+)/universe-options", parsed.path)

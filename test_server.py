@@ -2142,6 +2142,17 @@ class PortfolioTests(ServerTestCase):
             connection.commit()
         return run_id
 
+    def test_market_cap_points_list_each_scored_stock_with_percentile_and_cap(self):
+        run_id = self.scored_run()
+        points = {point["ticker"]: point for point in server.run_market_cap_points(run_id)["points"]}
+
+        self.assertEqual(set(points), {"AAA", "BBB", "CCC"})
+        self.assertEqual(points["AAA"]["score"], 90)
+        self.assertEqual(points["AAA"]["percentile"], 100)
+        self.assertEqual(points["CCC"]["percentile"], 0)
+        self.assertTrue(all(point["market_cap"] > 0 for point in points.values()))
+        self.assertIsNone(server.run_market_cap_points(run_id + 999))
+
     def test_portfolio_applies_percentile_multiplier_and_normalizes_weights(self):
         portfolio = server.calculate_portfolio(
             self.scored_run(), "Test Portfolio", 3, 50, 4

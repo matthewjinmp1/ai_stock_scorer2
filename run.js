@@ -115,7 +115,7 @@ const SORT_KEYS = new Set([
   "error",
 ]);
 const SORT_DIRECTIONS = new Set(["asc", "desc"]);
-const RESULT_VIEWS = new Set(["ranking", "failed", "providers", "queued", "running"]);
+const RESULT_VIEWS = new Set(["ranking", "marketcap", "failed", "providers", "queued", "running"]);
 const LEGACY_COLUMN_STORAGE_KEY = "ai-stock-scorer-visible-run-columns-v6";
 const COLUMN_STORAGE_KEYS = {
   ranking: "ai-stock-scorer-visible-ranking-columns-v1",
@@ -328,12 +328,281 @@ const providerStatsTable = new DataTable({
   ],
 });
 
+// ---------- Market Cap tab: score stats for market cap ranges you pick ----------
+const MARKET_CAP_RANGES_KEY = "run-market-cap-ranges";
+const MARKET_CAP_SORT_KEY = "run-market-cap-sort";
+const DEFAULT_MARKET_CAP_RANGES = [
+  { min: 1e12, max: null },
+  { min: 200e9, max: 1e12 },
+  { min: 50e9, max: 200e9 },
+  { min: 20e9, max: 50e9 },
+  { min: 10e9, max: 20e9 },
+  { min: null, max: 10e9 },
+];
+const marketCapForm = document.querySelector("#marketCapRangeForm");
+const marketCapFromInput = document.querySelector("#marketCapFromInput");
+const marketCapToInput = document.querySelector("#marketCapToInput");
+const marketCapStatus = document.querySelector("#marketCapStatus");
+const marketCapRowsElement = document.querySelector("#marketCapRows");
+let marketCapPoints = { runId: null, count: -1, points: [] };
+
+function readStoredJson(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (_error) { return null; }
+}
+
+function isMarketCapBound(value) {
+  return value === null || (Number.isFinite(value) && value > 0);
+}
+
+function validMarketCapRange(range) {
+  return range && isMarketCapBound(range.min) && isMarketCapBound(range.max)
+    && !(range.min === null && range.max === null)
+    && (range.min === null || range.max === null || range.min < range.max);
+}
+
+let marketCapRanges = (() => {
+  const saved = readStoredJson(MARKET_CAP_RANGES_KEY);
+  return Array.isArray(saved)
+    ? saved.filter(validMarketCapRange).map(({ min, max }) => ({ min, max }))
+    : DEFAULT_MARKET_CAP_RANGES.map((range) => ({ ...range }));
+})();
+
+let marketCapSort = (() => {
+  const saved = readStoredJson(MARKET_CAP_SORT_KEY);
+  return saved && typeof saved.key === "string" && SORT_DIRECTIONS.has(saved.direction)
+    ? saved
+    : { key: "size", direction: "desc" };
+})();
+
+function saveMarketCapRanges() {
+  try { localStorage.setItem(MARKET_CAP_RANGES_KEY, JSON.stringify(marketCapRanges)); } catch (_error) {}
+}
+
+// "10B", "$1.5T", "500m" or a plain number of billions. Empty means no limit (null).
+function parseMarketCapInput(text) {
+  const value = String(text || "").trim().replace(/[$,\s]/g, "");
+  if (!value) return null;
+  const match = value.match(/^(\d*\.?\d+)([kmbt])?$/i);
+  if (!match) return NaN;
+  const multiplier = { k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[(match[2] || "b").toLowerCase()];
+  const number = Number(match[1]) * multiplier;
+  return number > 0 ? number : NaN;
+}
+
+function shortMarketCap(value) {
+  const [divisor, suffix] = value >= 1e12 ? [1e12, "T"] : value >= 1e9 ? [1e9, "B"] : value >= 1e6 ? [1e6, "M"] : [1e3, "K"];
+  return `$${(value / divisor).toLocaleString(undefined, { maximumFractionDigits: 2 })}${suffix}`;
+}
+
+function marketCapRangeLabel(range) {
+  if (range.all) return "All stocks";
+  if (range.min === null) return `Under ${shortMarketCap(range.max)}`;
+  if (range.max === null) return `${shortMarketCap(range.min)}+`;
+  return `${shortMarketCap(range.min)} – ${shortMarketCap(range.max)}`;
+}
+
+function marketCapRangeKey(range) {
+  return `${range.min ?? ""}|${range.max ?? ""}`;
+}
+
+function medianOf(sortedValues) {
+  if (!sortedValues.length) return null;
+  const middle = Math.floor(sortedValues.length / 2);
+  return sortedValues.length % 2 ? sortedValues[middle] : (sortedValues[middle - 1] + sortedValues[middle]) / 2;
+}
+
+function marketCapRangeRow(range, points) {
+  const members = range.all ? points : points.filter((point) => {
+    const cap = Number(point.market_cap);
+    return cap > 0 && (range.min === null || cap >= range.min) && (range.max === null || cap < range.max);
+  });
+  const byNumber = (left, right) => left - right;
+  const scores = members.map((point) => Number(point.score)).sort(byNumber);
+  const percentiles = members.map((point) => Number(point.percentile)).filter(Number.isFinite).sort(byNumber);
+  const caps = members.map((point) => Number(point.market_cap)).filter((cap) => cap > 0).sort(byNumber);
+  const shareOf = (test) => percentiles.length ? (percentiles.filter(test).length / percentiles.length) * 100 : null;
+  const best = members.reduce((top, point) => (
+    !top || point.score > top.score || (point.score === top.score && Number(point.market_cap) > Number(top.market_cap))
+      ? point : top
+  ), null);
+  return {
+    range,
+    all: Boolean(range.all),
+    label: marketCapRangeLabel(range),
+    count: members.length,
+    share: points.length ? (members.length / points.length) * 100 : null,
+    above50: shareOf((value) => value >= 50),
+    top25: shareOf((value) => value >= 75),
+    bottom25: shareOf((value) => value <= 25),
+    medianPercentile: medianOf(percentiles),
+    medianScore: medianOf(scores),
+    averageScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+    minScore: scores.length ? scores[0] : null,
+    maxScore: scores.length ? scores[scores.length - 1] : null,
+    medianCap: medianOf(caps),
+    best,
+  };
+}
+
+function marketCapSortValue(row, key) {
+  // Size order: by lower limit, then upper limit ("Under $10B" is the smallest).
+  if (key === "size") return (row.range.min ?? 0) + (row.range.max ?? Number.MAX_SAFE_INTEGER) / 1e6;
+  if (key === "best") return row.best ? Number(row.best.score) : null;
+  return row[key];
+}
+
+function formatMarketCapPercent(value) {
+  return value === null ? "--" : formatWholePercent(value);
+}
+
+const marketCapTable = new DataTable({
+  table: document.querySelector("#marketCapTable"),
+  body: marketCapRowsElement,
+  selector: document.querySelector("#marketCapColumnSelector"),
+  selectorOptions: document.querySelector("#marketCapColumnSelectorOptions"),
+  resetColumnsButton: document.querySelector("#resetMarketCapColumnsButton"),
+  resetOrderButton: document.querySelector("#resetMarketCapColumnOrderButton"),
+  storageKey: "market-cap-table-columns",
+  orderStorageKey: "market-cap-table-column-order",
+  statusElement: marketCapStatus,
+  onSort: (key) => {
+    marketCapSort = marketCapSort.key === key
+      ? { key, direction: marketCapSort.direction === "asc" ? "desc" : "asc" }
+      : { key, direction: key === "label" ? "asc" : "desc" };
+    try { localStorage.setItem(MARKET_CAP_SORT_KEY, JSON.stringify(marketCapSort)); } catch (_error) {}
+    renderMarketCapView();
+  },
+  columns: [
+    { key: "range", label: "Market Cap Range", sortKey: "size", cellClass: "market-cap-range-cell", render: (row) => escapeHtml(row.label) },
+    { key: "count", label: "Stocks", sortKey: "count", render: (row) => formatNumber(row.count) },
+    { key: "share", label: "% of Run", sortKey: "share", render: (row) => formatMarketCapPercent(row.share) },
+    { key: "above50", label: "50th Pct+", sortKey: "above50", render: (row) => formatMarketCapPercent(row.above50) },
+    { key: "top25", label: "75th Pct+", sortKey: "top25", render: (row) => formatMarketCapPercent(row.top25) },
+    { key: "bottom25", label: "≤25th Pct", sortKey: "bottom25", render: (row) => formatMarketCapPercent(row.bottom25) },
+    { key: "medianPercentile", label: "Median Pct", sortKey: "medianPercentile", render: (row) => formatMarketCapPercent(row.medianPercentile) },
+    { key: "medianScore", label: "Median Score", sortKey: "medianScore", render: (row) => row.medianScore === null ? "--" : formatScore(row.medianScore) },
+    { key: "averageScore", label: "Avg Score", sortKey: "averageScore", render: (row) => row.averageScore === null ? "--" : row.averageScore.toLocaleString(undefined, { maximumFractionDigits: 1 }) },
+    { key: "scoreRange", label: "Score Range", render: (row) => row.minScore === null ? "--" : `${formatScore(row.minScore)}–${formatScore(row.maxScore)}` },
+    { key: "medianCap", label: "Median Cap", sortKey: "medianCap", render: (row) => row.medianCap === null ? "--" : escapeHtml(shortMarketCap(row.medianCap)) },
+    {
+      key: "best",
+      label: "Top Stock",
+      sortKey: "best",
+      render: (row) => row.best
+        ? `<span title="${escapeHtml(row.best.company || "")}">${escapeHtml(row.best.ticker)}</span> <span class="muted">${escapeHtml(formatScore(row.best.score))}</span>`
+        : "--",
+    },
+    {
+      key: "remove",
+      label: "Remove",
+      configurable: false,
+      pinned: "end",
+      render: (row) => row.all
+        ? ""
+        : `<button class="details-link" type="button" data-remove-market-cap-range="${escapeHtml(marketCapRangeKey(row.range))}" title="Remove this range">Remove</button>`,
+    },
+  ],
+});
+
+function renderMarketCapView() {
+  const points = marketCapPoints.points;
+  const direction = marketCapSort.direction === "asc" ? 1 : -1;
+  const rows = marketCapRanges
+    .map((range) => marketCapRangeRow(range, points))
+    .sort((left, right) => {
+      const a = marketCapSortValue(left, marketCapSort.key);
+      const b = marketCapSortValue(right, marketCapSort.key);
+      if (a === null || a === undefined) return b === null || b === undefined ? 0 : 1;
+      if (b === null || b === undefined) return -1;
+      return (a < b ? -1 : a > b ? 1 : 0) * direction;
+    });
+  document.querySelector("#marketCapTabCount").textContent = String(marketCapRanges.length);
+  marketCapTable.setSortState(marketCapSort);
+  // "All stocks" stays on top as the run-wide baseline.
+  marketCapTable.setRows(points.length ? [marketCapRangeRow({ all: true }, points), ...rows] : [], {
+    emptyMessage: "No scored stocks in this run yet.",
+  });
+  const withoutCap = points.filter((point) => !(Number(point.market_cap) > 0)).length;
+  marketCapStatus.textContent = `${formatNumber(points.length)} scored stocks.`
+    + (withoutCap ? ` ${formatNumber(withoutCap)} have no market cap and only count in All stocks.` : "");
+}
+
+async function loadMarketCapView(run) {
+  const count = run.result_page?.counts?.ranking ?? (run.results || []).length;
+  if (marketCapPoints.runId === run.id && marketCapPoints.count === count) {
+    renderMarketCapView();
+    return;
+  }
+  if (marketCapPoints.runId !== run.id) marketCapTable.setLoading("Loading scores...");
+  try {
+    const payload = await fetchJson(`/api/runs/${encodeURIComponent(run.id)}/market-cap-points`);
+    marketCapPoints = { runId: run.id, count, points: payload.points || [] };
+  } catch (error) {
+    marketCapStatus.textContent = error.message;
+    return;
+  }
+  if (activeResultView === "marketcap") renderMarketCapView();
+}
+
+marketCapForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const min = parseMarketCapInput(marketCapFromInput.value);
+  const max = parseMarketCapInput(marketCapToInput.value);
+  if (Number.isNaN(min) || Number.isNaN(max)) {
+    marketCapStatus.textContent = "Use amounts like 500M, 10B or 1.5T (a plain number means billions).";
+    return;
+  }
+  if (min === null && max === null) {
+    marketCapStatus.textContent = "Enter a From amount, a To amount, or both.";
+    return;
+  }
+  if (min !== null && max !== null && min >= max) {
+    marketCapStatus.textContent = "From must be lower than To.";
+    return;
+  }
+  const range = { min, max };
+  if (marketCapRanges.some((existing) => marketCapRangeKey(existing) === marketCapRangeKey(range))) {
+    marketCapStatus.textContent = `${marketCapRangeLabel(range)} is already in the table.`;
+    return;
+  }
+  marketCapRanges.push(range);
+  saveMarketCapRanges();
+  marketCapFromInput.value = "";
+  marketCapToInput.value = "";
+  renderMarketCapView();
+  marketCapStatus.textContent = `Added ${marketCapRangeLabel(range)}.`;
+});
+
+document.querySelector("#defaultMarketCapRangesButton").addEventListener("click", () => {
+  marketCapRanges = DEFAULT_MARKET_CAP_RANGES.map((range) => ({ ...range }));
+  saveMarketCapRanges();
+  renderMarketCapView();
+});
+
+marketCapRowsElement.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-market-cap-range]");
+  if (!button) return;
+  marketCapRanges = marketCapRanges.filter((range) => marketCapRangeKey(range) !== button.dataset.removeMarketCapRange);
+  saveMarketCapRanges();
+  renderMarketCapView();
+});
+
+// After Next/Previous, start the new page at its first row rather than where the last one ended.
+function scrollToResultsTop() {
+  const tabs = document.querySelector(".result-view-tabs");
+  if (!tabs) return;
+  const header = document.querySelector(".app-header");
+  const top = tabs.getBoundingClientRect().top + window.scrollY - (header?.offsetHeight || 0) - 8;
+  if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top) });
+}
+
 const updateResultsPagination = bindTablePagination({
   previousButton: resultsPreviousButton,
   nextButton: resultsNextButton,
   statusElement: resultsPageStatus,
   onPageChange: (page) => {
     currentPage = page;
+    scrollToResultsTop();
     saveRunViewState();
     loadCurrentRun();
   },
@@ -822,11 +1091,14 @@ function updateResultViewTabs(run) {
   failedActions.hidden = activeResultView !== "failed";
   const showingProviders = activeResultView === "providers";
   const showingQueued = ["queued", "running"].includes(activeResultView);
+  const showingMarketCap = activeResultView === "marketcap";
   document.querySelector("#queuedTableWrap").hidden = !showingQueued;
-  tableDisplayTools.hidden = showingProviders || showingQueued;
+  document.querySelector("#marketCapWrap").hidden = !showingMarketCap;
+  document.querySelector("#marketCapTabCount").textContent = String(marketCapRanges.length);
+  tableDisplayTools.hidden = showingProviders || showingQueued || showingMarketCap;
   providerTableDisplayTools.hidden = !showingProviders;
-  resultsTableWrap.hidden = showingProviders || showingQueued;
-  resultsPagination.hidden = showingProviders;
+  resultsTableWrap.hidden = showingProviders || showingQueued || showingMarketCap;
+  resultsPagination.hidden = showingProviders || showingMarketCap;
   providersTableWrap.hidden = !showingProviders;
   rankingTable.classList.toggle("ranking-view", activeResultView === "ranking");
   rankingTable.classList.toggle("failed-view", activeResultView === "failed");
@@ -841,7 +1113,7 @@ function setResultView(view) {
   activeResultView = view;
   currentPage = 1;
   saveRunViewState();
-  if (["providers", "queued", "running"].includes(view)) {
+  if (["providers", "marketcap", "queued", "running"].includes(view)) {
     if (currentRun) loadCurrentRun();
     return;
   }
@@ -1532,6 +1804,11 @@ function renderRun(run) {
     restoreScrollPosition();
     return;
   }
+  if (activeResultView === "marketcap") {
+    loadMarketCapView(run);
+    restoreScrollPosition();
+    return;
+  }
   if (activeResultView === "providers") {
     providerStatsTable.setRows(run.provider_stats || [], {
       emptyMessage: "No provider information has been recorded for this run yet.",
@@ -1750,6 +2027,7 @@ try {
   await runResultsTable.initialize("ranking", { view: "ranking", offset: 0 });
   await runResultsTable.initialize("failed", { view: "failed", offset: 0 });
   await providerStatsTable.initialize("providers");
+  await marketCapTable.initialize("default", { rowClass: (row) => (row.all ? "market-cap-all-row" : "") });
   if (activeResultView === "ranking" || activeResultView === "failed") {
     await runResultsTable.setScope(activeResultView, { view: activeResultView, offset: 0 });
   }
