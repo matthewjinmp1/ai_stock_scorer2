@@ -1,16 +1,30 @@
 // Loaded in <head> on every page, after /ui-prefs.js, so it sees the synced prefs.
-// Remembers the page you are on (home tab, run, result, response, portfolio) and, when the app is
-// opened at its plain address, goes straight back there. Links inside the app always carry a
-// #tab or ?id, so they are never redirected.
+// Remembers the page you are on (home tab, run, result, response, portfolio) and, when the app's
+// home page is opened from outside the app, goes straight back there. "From outside" covers the
+// plain address and the ones the browser fills in from history ("localhost:3001/#runs"), bookmarks
+// and the App Launcher. Clicks inside the app (header tabs, Archive), reloads and Back are left alone.
 (function () {
   var KEY = "ai-stock-scorer:lastPage";
   var isHome = location.pathname === "/" || location.pathname === "/index.html";
 
+  function navigationType() {
+    try {
+      var entry = performance.getEntriesByType("navigation")[0];
+      return entry ? entry.type : "navigate";
+    } catch (error) { return "navigate"; }
+  }
+
+  function cameFromThisApp() {
+    try { return !!document.referrer && new URL(document.referrer).origin === location.origin; }
+    catch (error) { return false; }
+  }
+
   try {
-    if (isHome && !location.search && !location.hash) {
+    if (isHome && !location.search && navigationType() === "navigate" && !cameFromThisApp()) {
       var saved = localStorage.getItem(KEY);
+      var here = "/" + location.hash;
       // Same-site paths only ("/run.html?id=5", "/#runs"); "//host" would leave the app.
-      if (saved && saved !== "/" && saved.charAt(0) === "/" && saved.charAt(1) !== "/") {
+      if (saved && saved !== here && saved.charAt(0) === "/" && saved.charAt(1) !== "/") {
         location.replace(saved);
         return;
       }
