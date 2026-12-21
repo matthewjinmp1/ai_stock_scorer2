@@ -27,6 +27,7 @@ from ibkr_schedule import next_basket_schedule
 from openrouter_transport import ConnectionDeadline, fetch_completion
 from pathlib import Path as _UiPrefsPath
 import ui_prefs
+import sec_listings
 _UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
 
 
@@ -1125,6 +1126,7 @@ def company_refresh_loop():
                 refresh_companies()
             if industry_refresh_due() and time.time() - _industry_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_industries()
+            sec_listings.refresh_if_due()
             if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
                     and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):
                 refresh_descriptions()
@@ -1860,7 +1862,7 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
 
 
 def scoring_companies(company_count):
-    return db_companies()[:company_count]
+    return [company for company in db_companies() if not is_hidden_listing(company)][:company_count]
 
 
 def normalize_stock_list_name(value):
@@ -2261,41 +2263,62 @@ def latest_run_batch(connection, run_id):
     }
 
 
-def hidden_run_tickers(connection, run_id):
-    """Scored stocks a run no longer shows (nor puts in portfolios): ones that have left
-    the company listing (delisted or acquired, e.g. WBD) and foreign-exchange listings
-    the source labels as US (e.g. OZON.ME). Listed tickers are only trusted once a
-    full listing has been saved, so a missing or partial company table hides nothing."""
+US_COUNTRIES = ("USA", "United States")
+_HIDDEN_RESULT_COLUMNS = """
+    scoring_results.run_id, scoring_results.ticker, scoring_results.country AS scored_country,
+    companies.ticker AS listed_ticker, companies.country AS listed_country
+    FROM scoring_results
+    LEFT JOIN companies ON companies.ticker = scoring_results.ticker
+"""
+
+
+def hidden_reason(row, listed_count):
+    """Why a run no longer shows a scored stock (nor puts it in portfolios), or None.
+    - It has left the company listing (e.g. WBD). Only trusted once a full listing has
+      been saved, so a missing or partial company table hides nothing.
+    - A foreign-exchange listing the source labels as US (e.g. OZON.ME).
+    - Its ticker now belongs to a company from another country.
+    - A US stock that no longer trades on a US stock exchange: delisted, merged, bought out
+      or over the counter only, per the SEC's daily ticker file (sec_listings.py). The
+      company listing alone misses these: it keeps bought-out companies at a frozen price."""
+    ticker = row["ticker"] or ""
+    if row["listed_ticker"] is None:
+        return "no longer in the company listing" if listed_count >= MIN_LISTED_COMPANIES else None
+    if row["listed_country"] in US_COUNTRIES and "." in ticker:
+        return "listed on a foreign exchange"
+    if row["scored_country"] and row["listed_country"] and row["scored_country"] != row["listed_country"]:
+        return f"ticker now belongs to a company in {row['listed_country']}"
+    if row["listed_country"] in US_COUNTRIES:
+        return sec_listings.unlisted_reason(ticker)
+    return None
+
+
+def hidden_run_reasons(connection, run_id):
+    """{ticker: reason} for the scored stocks a run hides (see hidden_reason)."""
     listed = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
     rows = connection.execute(
-        """
-        SELECT scoring_results.ticker
-        FROM scoring_results
-        LEFT JOIN companies ON companies.ticker = scoring_results.ticker
-        WHERE scoring_results.run_id = ?
-          AND ((companies.ticker IS NULL AND ? >= ?)
-               OR (companies.country = 'USA' AND INSTR(companies.ticker, '.') > 0))
-        """,
-        (run_id, listed, MIN_LISTED_COMPANIES),
+        f"SELECT {_HIDDEN_RESULT_COLUMNS} WHERE scoring_results.run_id = ?", (run_id,)
     ).fetchall()
-    return {row[0] for row in rows}
+    reasons = {}
+    for row in rows:
+        reason = hidden_reason(row, listed)
+        if reason:
+            reasons[row["ticker"]] = reason
+    return reasons
+
+
+def hidden_run_tickers(connection, run_id):
+    return set(hidden_run_reasons(connection, run_id))
 
 
 def hidden_counts_by_run(connection):
-    """How many scored stocks each run hides (see hidden_run_tickers), for the runs list."""
+    """How many scored stocks each run hides (see hidden_reason), for the runs list."""
     listed = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
-    rows = connection.execute(
-        """
-        SELECT scoring_results.run_id, COUNT(*)
-        FROM scoring_results
-        LEFT JOIN companies ON companies.ticker = scoring_results.ticker
-        WHERE (companies.ticker IS NULL AND ? >= ?)
-           OR (companies.country = 'USA' AND INSTR(companies.ticker, '.') > 0)
-        GROUP BY scoring_results.run_id
-        """,
-        (listed, MIN_LISTED_COMPANIES),
-    ).fetchall()
-    return {row[0]: row[1] for row in rows}
+    counts = {}
+    for row in connection.execute(f"SELECT {_HIDDEN_RESULT_COLUMNS}"):
+        if hidden_reason(row, listed):
+            counts[row["run_id"]] = counts.get(row["run_id"], 0) + 1
+    return counts
 
 
 def search_matches(query, *texts):
@@ -2351,9 +2374,13 @@ def scoring_companies_for_run(run_id, listed_only=False):
 
 
 def is_hidden_listing(company):
-    """A foreign-exchange listing the source labels as US (e.g. OZON.ME). Runs hide
-    these (see hidden_run_tickers), so extending a run never adds them."""
-    return company.get("country") == "USA" and "." in (company.get("ticker") or "")
+    """A US company runs would hide (see hidden_reason): a foreign-exchange listing the
+    source labels as US (e.g. OZON.ME), or one no longer on a US stock exchange. New runs
+    and extensions skip these."""
+    if company.get("country") not in US_COUNTRIES:
+        return False
+    ticker = company.get("ticker") or ""
+    return "." in ticker or bool(sec_listings.unlisted_reason(ticker))
 
 
 def extension_companies_for_run(run_id, stock_list_id=None, existing=None):
@@ -2995,7 +3022,8 @@ def get_run(run_id, include_raw_response=True):
             (run_id,),
         ).fetchall()
         logos = {row["ticker"]: row["logo"] for row in logo_rows}
-        hidden = hidden_run_tickers(connection, run_id)
+        hidden_reasons = hidden_run_reasons(connection, run_id)
+        hidden = set(hidden_reasons)
         industries = industries_for_tickers(connection, run_id=run_id)
     result_stats = ai_request_stats_by_ticker(run_id)
     current_confidence_run_id = pinned_confidence_run_id()
@@ -3006,6 +3034,7 @@ def get_run(run_id, include_raw_response=True):
     payload["response_cache_enabled"] = bool(payload["response_cache_enabled"])
     payload["results"] = []
     payload["hidden_tickers"] = sorted(hidden)
+    payload["hidden_reasons"] = hidden_reasons
     payload["hidden_count"] = len(hidden)
     for row in results:
         result = dict(row)

@@ -1774,7 +1774,9 @@ function renderRun(run) {
   const hiddenTickers = run.hidden_tickers || [];
   runHidden.hidden = !hiddenTickers.length;
   runHidden.textContent = `${hiddenTickers.length} hidden: ${hiddenTickers.join(", ")}`;
-  runHidden.title = "No longer listed, or listed only on a foreign exchange. Left out of rankings, stats and portfolios.";
+  const hiddenReasons = run.hidden_reasons || {};
+  runHidden.title = "Not a current US exchange listing, so left out of rankings, stats and portfolios:\n"
+    + hiddenTickers.map((ticker) => `${ticker}: ${hiddenReasons[ticker] || "no longer listed"}`).join("\n");
   updateResultsPagination({ page: page.page, totalPages: page.total_pages });
   statusEl.textContent = run.error || "";
   renderRunStats(run);

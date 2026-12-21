@@ -201,7 +201,19 @@ short would otherwise delete most companies); add `--force` if the listing reall
 
 All US Stocks leaves out tickers with an exchange suffix (such as `.L` or `.ME`): the site
 labels some foreign listings as USA. Runs hide stocks that have left the listing or are such
-foreign listings, name them in a small note, and leave them out of portfolios.
+foreign listings, name them in a small note (hover it for each reason), and leave them out of
+portfolios.
+
+### US exchange listings (SEC)
+
+CompaniesMarketCap keeps companies after a buyout or merger (at a frozen price), and the
+daily refresh only reaches its top 2,000, so it can't tell when a US stock stops trading.
+Once a day the server downloads the SEC's ticker file
+(`company_tickers_exchange.json`, one request, with `SEC_CONTACT` from `.env` in the
+User-Agent as the SEC asks) into `data/sec_listings.json`. A US stock whose ticker is not on
+it (delisted, merged, bought out or not SEC-registered), or is listed only over the counter,
+is hidden from runs like the cases above, and new runs and extensions skip it. A failed
+download keeps the last file; before any file is saved nothing is hidden this way.
 
 ### Industry tags
 

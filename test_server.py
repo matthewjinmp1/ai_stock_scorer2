@@ -38,6 +38,10 @@ class ServerTestCase(unittest.TestCase):
             "OPENROUTER_KEY": os.environ.get("OPENROUTER_KEY"),
         }
         server.DB_PATH = self.root / "test_companies.db"
+        # No SEC ticker file unless a test saves one (the real one would hide AAA, BBB...).
+        sec_patch = mock.patch.object(server.sec_listings, "CACHE_PATH", self.root / "sec_listings.json")
+        sec_patch.start()
+        self.addCleanup(sec_patch.stop)
         server.AI_REQUEST_LOG_PATH = self.root / "ai_requests.json"
         server.PROVIDER_BLOCKLIST_PATH = self.root / "provider_blocklist.json"
         server.SCORING_WORKER_LOG_PATH = self.root / "scoring_worker.log"
@@ -2400,6 +2404,62 @@ class SubagentRunTests(ServerTestCase):
             self.assertEqual(page["score_stats"]["average"], 50)
             portfolio = server.calculate_portfolio(run_id, "Hidden", 1, 0, 1)
             self.assertEqual([holding["ticker"] for holding in portfolio["holdings"]], ["CCC"])
+
+    def save_sec_listings(self, exchanges):
+        with mock.patch.object(server.sec_listings, "MIN_TICKERS", 1):
+            server.sec_listings.save({
+                "fields": ["cik", "name", "ticker", "exchange"],
+                "data": [[index, ticker, ticker, exchange] for index, (ticker, exchange) in enumerate(exchanges.items())],
+            })
+
+    def test_us_stocks_off_a_us_exchange_are_hidden_per_sec_listings(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "SEC listing test", "Evaluate COMPANY and output score: xx", "subagents", company_count=3
+            )
+            server.record_subagent_results(
+                run_id,
+                [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}, {"ticker": "CCC", "score": 50}],
+                default_model="claude-haiku-5-5",
+            )
+        # No SEC file saved yet: nothing extra is hidden.
+        self.assertEqual(server.get_run(run_id)["hidden_tickers"], [])
+
+        # BBB trades only over the counter; CCC is a UK company the SEC list does not cover.
+        self.save_sec_listings({"AAA": "NYSE", "BBB": "OTC"})
+        with mock.patch.object(server.sec_listings, "MIN_TICKERS", 1):
+            run = server.get_run(run_id)
+            self.assertEqual(run["hidden_tickers"], ["BBB"])
+            self.assertIn("over the counter", run["hidden_reasons"]["BBB"])
+            self.assertEqual([company["ticker"] for company in server.scoring_companies(3)], ["AAA", "CCC"])
+
+            # AAA is bought out: its ticker leaves the SEC list though the company listing keeps it.
+            self.save_sec_listings({"BBB": "OTC", "ZZZ": "Nasdaq"})
+            run = server.get_run(run_id)
+            self.assertEqual(run["hidden_tickers"], ["AAA", "BBB"])
+            self.assertIn("delisted", run["hidden_reasons"]["AAA"])
+            listed = next(item for item in server.list_runs() if item["id"] == run_id)
+            self.assertEqual(listed["hidden_count"], 2)
+
+    def test_stock_whose_ticker_moves_to_another_country_is_hidden(self):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Ticker reuse test", "Evaluate COMPANY and output score: xx", "subagents", company_count=2
+            )
+            server.record_subagent_results(
+                run_id, [{"ticker": "AAA", "score": 70}, {"ticker": "BBB", "score": 60}], default_model="claude-haiku-5-5",
+            )
+        with self.connect() as connection:
+            connection.execute("UPDATE companies SET country = 'Japan', name = 'Other Co' WHERE ticker = 'AAA'")
+            connection.commit()
+        run = server.get_run(run_id)
+        self.assertEqual(run["hidden_tickers"], ["AAA"])
+        self.assertIn("Japan", run["hidden_reasons"]["AAA"])
+
+    def test_sec_listings_ignore_a_short_file(self):
+        with self.assertRaises(ValueError):
+            server.sec_listings.save({"fields": ["cik", "name", "ticker", "exchange"], "data": [[1, "A", "AAA", "NYSE"]]})
+        self.assertIsNone(server.sec_listings.unlisted_reason("ZZZ"))
 
     def test_extend_keeps_scored_stock_that_left_company_listing(self):
         with mock.patch.object(server, "start_scoring_worker_process") as start_worker:

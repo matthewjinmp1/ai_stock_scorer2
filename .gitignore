@@ -11,3 +11,4 @@ company_refresh.log
 industry_refresh.log
 description_refresh.log
 description_refresh.lock
+data/sec_listings.json
