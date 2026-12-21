@@ -1347,12 +1347,18 @@ function hideRunEditor() {
   runEditor.hidden = true;
 }
 
+// Every scored stock in the run, whatever filters (latest batch, last scored) the table has on.
+function scoredStockCount() {
+  const page = currentRun.result_page;
+  return Number((page?.counts_all || page?.counts)?.ranking || 0);
+}
+
 function showPortfolioBuilder() {
   if (!currentRun) {
     statusEl.textContent = "Pick a saved run before building a portfolio.";
     return;
   }
-  const successfulCount = Number(currentRun.result_page?.counts?.ranking || 0);
+  const successfulCount = scoredStockCount();
   if (!successfulCount) {
     statusEl.textContent = "This run does not have any successful scores yet.";
     return;
@@ -1361,7 +1367,7 @@ function showPortfolioBuilder() {
   portfolioName.value = `${currentRun.name || `Run #${currentRun.id}`} portfolio`;
   portfolioBaseWeighting.value = "market_cap";
   portfolioMarketCapLimit.max = String(successfulCount);
-  portfolioMarketCapLimit.value = String(Math.min(500, successfulCount));
+  portfolioMarketCapLimit.value = String(successfulCount);
   portfolioMinimumPercentile.value = "50";
   portfolioMaximumMultiplier.value = "4";
   updatePortfolioRuleSummary();
@@ -1389,7 +1395,7 @@ async function createPortfolioFromRun() {
   const marketCapLimit = Number(portfolioMarketCapLimit.value);
   const minimumScorePercentile = Number(portfolioMinimumPercentile.value);
   const maximumMultiplier = Number(portfolioMaximumMultiplier.value);
-  const successfulCount = Number(currentRun.result_page?.counts?.ranking || 0);
+  const successfulCount = scoredStockCount();
   if (!name) {
     statusEl.textContent = "Portfolio name is required.";
     portfolioName.focus();
