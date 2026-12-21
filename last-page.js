@@ -19,17 +19,20 @@
     catch (error) { return false; }
   }
 
-  try {
-    if (isHome && !location.search && navigationType() === "navigate" && !cameFromThisApp()) {
-      var saved = localStorage.getItem(KEY);
-      var here = "/" + location.hash;
-      // Same-site paths only ("/run.html?id=5", "/#runs"); "//host" would leave the app.
-      if (saved && saved !== here && saved.charAt(0) === "/" && saved.charAt(1) !== "/") {
-        location.replace(saved);
-        return;
+  function restoreOrSave() {
+    try {
+      if (isHome && !location.search && navigationType() === "navigate" && !cameFromThisApp()) {
+        var saved = localStorage.getItem(KEY);
+        var here = "/" + location.hash;
+        // Same-site paths only ("/run.html?id=5", "/#runs"); "//host" would leave the app.
+        if (saved && saved !== here && saved.charAt(0) === "/" && saved.charAt(1) !== "/") {
+          location.replace(saved);
+          return;
+        }
       }
-    }
-  } catch (error) {}
+    } catch (error) {}
+    save();
+  }
 
   function save() {
     // On the home page keep only the tab: "?editRun=" is a one-off action, not a place.
@@ -39,22 +42,28 @@
     } catch (error) {}
   }
 
+  // Only a move made in this tab counts. Tabs left open in the background never re-save when
+  // you switch back to them: closing a run's tab often lands on an older scorer tab, and that
+  // tab must not overwrite the run you were on.
   // Pages update their own address as you sort or filter (run.html), so follow those too.
   ["pushState", "replaceState"].forEach(function (name) {
     var original = history[name];
     history[name] = function () {
+      var before = location.href;
       var result = original.apply(this, arguments);
-      save();
+      if (location.href !== before) save();
       return result;
     };
   });
   window.addEventListener("hashchange", save);
-  // With several tabs open, the one you are looking at is the page you are on, not the one
-  // that loaded last. pageshow covers coming back with the Back button.
-  window.addEventListener("focus", save);
-  window.addEventListener("pageshow", save);
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") save();
-  });
-  save();
+  // Back/Forward can show a page from the browser's memory without loading it again.
+  window.addEventListener("pageshow", function (event) { if (event.persisted) save(); });
+
+  // Chrome may load a page in the background while you type its address (prerendering).
+  // Wait until it is actually shown, or a page you only half-typed would count as a visit.
+  if (document.prerendering) {
+    document.addEventListener("prerenderingchange", restoreOrSave, { once: true });
+  } else {
+    restoreOrSave();
+  }
 })();
