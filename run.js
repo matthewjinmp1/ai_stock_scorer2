@@ -599,6 +599,33 @@ function scrollToResultsTop() {
   if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top) });
 }
 
+// The table is refreshed every few seconds while scores come in, and new stocks push the others
+// down. These keep the row at the top of the screen exactly where it was.
+function rowsOnPage() {
+  const body = ["queued", "running"].includes(activeResultView) ? document.querySelector("#queuedRows")
+    : ["ranking", "failed"].includes(activeResultView) ? resultRows : null;
+  return [...(body?.querySelectorAll("tr[data-ticker]") || [])];
+}
+
+function rowsOnScreen() {
+  const rows = rowsOnPage();
+  // Still at the top of the page (or mostly looking at what is above the table): nothing to hold.
+  if (!rows.length || window.scrollY <= 0 || rows[0].getBoundingClientRect().top > window.innerHeight / 2) return [];
+  const top = document.querySelector(".app-header")?.getBoundingClientRect().bottom || 0;
+  return rows
+    .map((row) => ({ ticker: row.dataset.ticker, top: row.getBoundingClientRect().top }))
+    .filter((row) => row.top >= top && row.top < window.innerHeight);
+}
+
+function holdRowsOnScreen(before) {
+  if (!before.length) return;
+  const now = new Map(rowsOnPage().map((row) => [row.dataset.ticker, row]));
+  const kept = before.find((row) => now.has(row.ticker));
+  if (!kept) return;
+  const moved = now.get(kept.ticker).getBoundingClientRect().top - kept.top;
+  if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
+}
+
 const updateResultsPagination = bindTablePagination({
   previousButton: resultsPreviousButton,
   nextButton: resultsNextButton,
@@ -1605,7 +1632,7 @@ async function extendCurrentRun() {
     if (!response.ok) throw new Error(payload.error || "Could not extend run");
     await loadCurrentRun();
     if (pollTimer) window.clearTimeout(pollTimer);
-    pollTimer = window.setTimeout(loadCurrentRun, 1000);
+    pollTimer = window.setTimeout(refreshRun, 1000);
   } catch (error) {
     statusEl.textContent = error.message;
     extendButton.disabled = !currentRun;
@@ -1689,7 +1716,7 @@ async function redriveFailedStocks() {
     if (!response.ok) throw new Error(payload.error || "Could not redrive failed stocks");
     await loadCurrentRun();
     if (pollTimer) window.clearTimeout(pollTimer);
-    pollTimer = window.setTimeout(loadCurrentRun, 1000);
+    pollTimer = window.setTimeout(refreshRun, 1000);
   } catch (error) {
     statusEl.textContent = error.message;
   } finally {
@@ -1730,7 +1757,7 @@ async function redriveFailedStock(ticker, button) {
     if (!response.ok) throw new Error(payload.error || `Could not redrive ${ticker}`);
     await loadCurrentRun();
     if (pollTimer) window.clearTimeout(pollTimer);
-    pollTimer = window.setTimeout(loadCurrentRun, 1000);
+    pollTimer = window.setTimeout(refreshRun, 1000);
   } catch (error) {
     statusEl.textContent = error.message;
   } finally {
@@ -1813,6 +1840,7 @@ function renderRun(run) {
   deleteButton.disabled = false;
 
   if (["queued", "running"].includes(activeResultView)) {
+    queueTable.context = { rowAttributes: (row) => `data-ticker="${escapeHtml(row.ticker)}"` };
     queueTable.setRows(run.results.map((row, index) => ({ ...row, position: page.offset + index + 1, live: queuedProgress(row.progress) })), {
       emptyMessage: `No stocks ${activeResultView}.`,
     });
@@ -1872,13 +1900,17 @@ function renderRun(run) {
     offset: page.offset,
     view: activeResultView,
     rowClass: "clickable-row",
-    rowAttributes: (result) => `data-response-url="${responseUrl(result)}"`,
+    rowAttributes: (result) => `data-ticker="${escapeHtml(result.ticker)}" data-response-url="${responseUrl(result)}"`,
   });
   runResultsTable.setRows(visibleResults);
   restoreScrollPosition();
 }
 
-async function loadCurrentRun() {
+function refreshRun() {
+  return loadCurrentRun({ holdSpot: true });
+}
+
+async function loadCurrentRun({ holdSpot = false } = {}) {
   if (!currentRunId) {
     currentRun = null;
     editRunButton.disabled = true;
@@ -1899,20 +1931,22 @@ async function loadCurrentRun() {
     pollTimer = null;
   }
   const sequence = ++loadSequence;
-  const response = await startupFetch(currentRunUrl(), { cache: "no-store" });
+  const response = await startupFetch(currentRunUrl(holdSpot ? rowsOnScreen()[0]?.ticker : ""), { cache: "no-store" });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "Could not load run");
   if (sequence !== loadSequence) return;
+  const before = holdSpot ? rowsOnScreen() : [];
   renderRun(payload.run);
+  holdRowsOnScreen(before);
 
   if (payload.run.status === "queued" || payload.run.status === "running" || payload.run.status === "stop_requested") {
-    pollTimer = window.setTimeout(loadCurrentRun, 2500);
+    pollTimer = window.setTimeout(refreshRun, 2500);
   } else if (payload.run.status === "waiting" && payload.run.is_subagent) {
-    pollTimer = window.setTimeout(loadCurrentRun, 4000);
+    pollTimer = window.setTimeout(refreshRun, 4000);
   }
 }
 
-function currentRunUrl() {
+function currentRunUrl(near = "") {
   const query = new URLSearchParams({
     page: String(currentPage),
     pageSize: "100",
@@ -1926,6 +1960,7 @@ function currentRunUrl() {
   if (activeResultView === "ranking" && rankingSearchQuery) query.set("q", rankingSearchQuery);
   if (latestBatchOnly) query.set("batch", "latest");
   if (lastScored) query.set("last", String(lastScored));
+  if (near) query.set("near", near);
   return `/api/runs/${currentRunId}?${query.toString()}`;
 }
 
@@ -1957,7 +1992,7 @@ async function stopCurrentRun() {
     if (!response.ok) throw new Error(payload.error || "Could not stop run");
     renderRun({ ...payload.run, results: currentRun.results });
     if (pollTimer) window.clearTimeout(pollTimer);
-    pollTimer = window.setTimeout(loadCurrentRun, 1000);
+    pollTimer = window.setTimeout(refreshRun, 1000);
   } catch (error) {
     statusEl.textContent = error.message;
     stopButton.disabled = !canStop(currentRun);

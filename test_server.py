@@ -1934,6 +1934,22 @@ class RunWorkerTests(ServerTestCase):
         self.assertEqual(second_page["score_stats"]["size_score_sample_size"], 3)
         self.assertGreater(second_page["score_stats"]["size_score_correlation"], 0.98)
 
+    def test_run_refresh_follows_the_stock_being_read(self):
+        run_id = self.create_run(company_count=3)
+        companies = server.scoring_companies(3)
+        with self.connect() as connection:
+            for index, company in enumerate(companies):
+                server.save_result(connection, run_id, company, 90 - index, "Response", None)
+            server.update_run_counts(connection, run_id)
+            connection.commit()
+
+        last = companies[2]["ticker"]
+        followed = server.paginated_run(run_id, page=1, page_size=2, near=last)
+        self.assertEqual(followed["result_page"]["page"], 2)
+        self.assertEqual([row["ticker"] for row in followed["results"]], [last])
+        # A stock that is no longer in the list leaves the page alone.
+        self.assertEqual(server.paginated_run(run_id, page=1, page_size=2, near="GONE")["result_page"]["page"], 1)
+
     def test_size_score_correlation_uses_log_market_cap(self):
         correlation, sample_size = server.size_score_correlation(
             [

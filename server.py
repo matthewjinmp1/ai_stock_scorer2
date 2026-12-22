@@ -3558,7 +3558,7 @@ def compare_runs(run_id, other_id):
 
 
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
-                  direction="asc", query="", score_target=None, batch="", last=None):
+                  direction="asc", query="", score_target=None, batch="", last=None, near=""):
     payload = get_run(run_id, include_raw_response=False)
     if not payload:
         return None
@@ -3668,6 +3668,9 @@ def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="score
     page = max(1, int(page or 1))
     page_size = max(1, min(100, int(page_size or 100)))
     total_pages = max(1, math.ceil(total / page_size))
+    # A refresh while scores come in follows the stock being read, even onto another page.
+    if near:
+        page = next((index // page_size + 1 for index, row in enumerate(rows) if row["ticker"] == near), page)
     page = min(page, total_pages)
     offset = (page - 1) * page_size
     all_scores = [float(result["score"]) for result in all_successful]
@@ -5882,7 +5885,7 @@ class Handler(SimpleHTTPRequestHandler):
                     int(run_match.group(1)), query.get("page", 1), query.get("pageSize", 100),
                     query.get("view", "ranking"), query.get("sort", "scoreRank"),
                     query.get("dir", "asc"), query.get("q", ""), query.get("score"),
-                    query.get("batch", ""), query.get("last")
+                    query.get("batch", ""), query.get("last"), query.get("near", "")
                 ) if query else get_run(int(run_match.group(1)))
             except (TypeError, ValueError):
                 self.send_json({"error": "Invalid pagination or filter value"}, 400)

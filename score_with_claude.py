@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -51,11 +52,16 @@ def clean_env():
 def call(url, body=None):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data, {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as error:
-        raise RuntimeError(error.read().decode(errors="replace")[:300]) from error
+    for attempt in range(10):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(error.read().decode(errors="replace")[:300]) from error
+        except OSError:  # the app is restarting: wait for it rather than lose a finished score
+            if attempt == 9:
+                raise
+            time.sleep(2)
 
 
 def score(claude, model, effort, prompt, timeout):
