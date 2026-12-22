@@ -36,7 +36,7 @@
         <span class="toolbar-spacer"></span>
         <section class="run-comparison-panel" aria-label="Manual ranking comparison">
           <label>
-            <span>Compare to</span>
+            <span>Manual ranking</span>
             <select id="manualComparisonSelect">
               <option value="">No manual ranking</option>
             </select>
@@ -222,6 +222,7 @@
           data-result-view="ranking"
         >Ranking <span id="rankingTabCount">0</span></button>
         <button id="marketCapTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="marketCapWrap" data-result-view="marketcap" tabindex="-1">Market Cap <span id="marketCapTabCount">0</span></button>
+        <button id="compareTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="compareWrap" data-result-view="compare" tabindex="-1">Compare</button>
         <button
           id="failedTab"
           class="result-view-tab"
@@ -407,6 +408,46 @@
           <p class="provider-stats-note">
             Percentiles rank each stock against every scored stock in this run, so in the whole run half the stocks are at the 50th percentile or above. Market caps are as of scoring. A range includes its lower limit and stops just below its upper one.
           </p>
+        </div>
+      </section>
+      <section id="compareWrap" aria-label="Compare with another run" hidden>
+        <div class="results-bar">
+          <section class="filter-toolbar compare-toolbar" aria-label="Comparison controls">
+            <label class="compare-run-picker">
+              <span>Compare with</span>
+              <select id="compareRunSelect"></select>
+            </label>
+            <label>
+              <span>Search stocks</span>
+              <input id="compareSearchInput" type="search" placeholder="Company, ticker or industry" autocomplete="off" />
+            </label>
+            <p id="compareStatus" class="filter-status" role="status"></p>
+          </section>
+          <section class="table-display-tools" aria-label="Comparison table display options">
+            <details id="compareColumnSelector" class="column-selector">
+              <summary>Columns</summary>
+              <div class="column-selector-menu">
+                <div id="compareColumnSelectorOptions" class="column-selector-options"></div>
+                <button id="resetCompareColumnsButton" class="column-reset-button" type="button">Show all</button>
+                <button id="resetCompareColumnOrderButton" class="column-reset-button" type="button">Reset order</button>
+              </div>
+            </details>
+          </section>
+        </div>
+        <div id="compareResults">
+          <section id="compareTiles" class="metric-grid compare-tiles" aria-label="How closely the runs agree"></section>
+          <section class="compare-chart-card" aria-label="Scores in both runs">
+            <svg id="compareChart" role="img" aria-label="Scatter chart of each shared stock's score in both runs"></svg>
+            <div id="compareTip" class="compare-tip" hidden></div>
+          </section>
+          <div class="table-wrap">
+            <table id="compareTable" class="compare-table"><thead><tr></tr></thead><tbody id="compareRows"></tbody></table>
+          </div>
+          <nav id="comparePagination" class="pagination" aria-label="Comparison pages">
+            <button id="comparePreviousButton" class="secondary-button" type="button">Previous</button>
+            <span id="comparePageStatus">Page 1 of 1</span>
+            <button id="compareNextButton" class="secondary-button" type="button">Next</button>
+          </nav>
         </div>
       </section>
       <nav id="resultsPagination" class="pagination" aria-label="Run result pages">

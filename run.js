@@ -1,4 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
+import { createRunCompare } from "./run-compare.js";
 import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, localAppUrl, mountHeader, progress, progressCounts, searchMatches, secLookupUrl, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
@@ -115,7 +116,7 @@ const SORT_KEYS = new Set([
   "error",
 ]);
 const SORT_DIRECTIONS = new Set(["asc", "desc"]);
-const RESULT_VIEWS = new Set(["ranking", "marketcap", "failed", "providers", "queued", "running"]);
+const RESULT_VIEWS = new Set(["ranking", "marketcap", "compare", "failed", "providers", "queued", "running"]);
 const LEGACY_COLUMN_STORAGE_KEY = "ai-stock-scorer-visible-run-columns-v6";
 const COLUMN_STORAGE_KEYS = {
   ranking: "ai-stock-scorer-visible-ranking-columns-v1",
@@ -586,6 +587,8 @@ marketCapRowsElement.addEventListener("click", (event) => {
   saveMarketCapRanges();
   renderMarketCapView();
 });
+
+const runCompare = createRunCompare({ responseUrl, resultCompanyCell, formatMarketCap });
 
 // After Next/Previous, start the new page at its first row rather than where the last one ended.
 function scrollToResultsTop() {
@@ -1092,13 +1095,15 @@ function updateResultViewTabs(run) {
   const showingProviders = activeResultView === "providers";
   const showingQueued = ["queued", "running"].includes(activeResultView);
   const showingMarketCap = activeResultView === "marketcap";
+  const showingCompare = activeResultView === "compare";
   document.querySelector("#queuedTableWrap").hidden = !showingQueued;
   document.querySelector("#marketCapWrap").hidden = !showingMarketCap;
+  document.querySelector("#compareWrap").hidden = !showingCompare;
   document.querySelector("#marketCapTabCount").textContent = String(marketCapRanges.length);
-  tableDisplayTools.hidden = showingProviders || showingQueued || showingMarketCap;
+  tableDisplayTools.hidden = showingProviders || showingQueued || showingMarketCap || showingCompare;
   providerTableDisplayTools.hidden = !showingProviders;
-  resultsTableWrap.hidden = showingProviders || showingQueued || showingMarketCap;
-  resultsPagination.hidden = showingProviders || showingMarketCap;
+  resultsTableWrap.hidden = showingProviders || showingQueued || showingMarketCap || showingCompare;
+  resultsPagination.hidden = showingProviders || showingMarketCap || showingCompare;
   providersTableWrap.hidden = !showingProviders;
   rankingTable.classList.toggle("ranking-view", activeResultView === "ranking");
   rankingTable.classList.toggle("failed-view", activeResultView === "failed");
@@ -1113,7 +1118,7 @@ function setResultView(view) {
   activeResultView = view;
   currentPage = 1;
   saveRunViewState();
-  if (["providers", "marketcap", "queued", "running"].includes(view)) {
+  if (["providers", "marketcap", "compare", "queued", "running"].includes(view)) {
     if (currentRun) loadCurrentRun();
     return;
   }
@@ -1814,6 +1819,10 @@ function renderRun(run) {
     restoreScrollPosition();
     return;
   }
+  if (activeResultView === "compare") {
+    runCompare.load(run).then(restoreScrollPosition);
+    return;
+  }
   if (activeResultView === "marketcap") {
     loadMarketCapView(run);
     restoreScrollPosition();
@@ -2037,6 +2046,7 @@ try {
   await runResultsTable.initialize("ranking", { view: "ranking", offset: 0 });
   await runResultsTable.initialize("failed", { view: "failed", offset: 0 });
   await providerStatsTable.initialize("providers");
+  await runCompare.initialize();
   await marketCapTable.initialize("default", { rowClass: (row) => (row.all ? "market-cap-all-row" : "") });
   if (activeResultView === "ranking" || activeResultView === "failed") {
     await runResultsTable.setScope(activeResultView, { view: activeResultView, offset: 0 });

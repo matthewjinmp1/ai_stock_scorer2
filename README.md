@@ -17,6 +17,10 @@ IBKR order baskets. Runs at http://localhost:3001.
   extended) that lists just the stocks the last Extend added, keeping their rank in the
   whole run. Batches are recorded when a run is created or extended; older runs are
   split where scoring paused for over an hour. The choice is remembered.
+- A run's **Compare** tab shows how closely it agrees with another run on the stocks both scored:
+  score and rank correlation, average scores, the typical gap, a scatter chart, and a table of
+  every shared stock with both scores and links to both answers. The picker lists each run with
+  its shared-stock count and correlation. The choice is remembered per run.
 - Search (ranking and Companies) matches the start of words in the name, ticker or
   industry, so "ice" finds ICE but not every "Services" company. Commas separate alternatives:
   "msft, amzn" finds both.

@@ -3443,6 +3443,120 @@ def run_market_cap_points(run_id):
     return {"run_id": run_id, "points": points}
 
 
+def average_ranks(values):
+    """1 for the highest value; equal values share the average of the places they cover."""
+    order = sorted(range(len(values)), key=lambda index: -values[index])
+    ranks = [0.0] * len(values)
+    start = 0
+    while start < len(order):
+        end = start
+        while end + 1 < len(order) and values[order[end + 1]] == values[order[start]]:
+            end += 1
+        for index in order[start:end + 1]:
+            ranks[index] = (start + end) / 2 + 1
+        start = end + 1
+    return ranks
+
+
+def score_agreement(pairs):
+    """How two runs' scores for the same stocks line up: plain and rank correlation, each run's
+    average score, and the average distance between the two scores."""
+    count = len(pairs)
+    left, right = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+    return {
+        "shared": count,
+        "correlation": pearson_correlation(pairs),
+        "rank_correlation": pearson_correlation(list(zip(average_ranks(left), average_ranks(right)))),
+        "average": sum(left) / count if count else None,
+        "other_average": sum(right) / count if count else None,
+        "average_gap": sum(abs(a - b) for a, b in pairs) / count if count else None,
+    }
+
+
+def comparable_runs(run_id):
+    """Every other run of the same type that scored some of this run's stocks, newest first, with how
+    closely the scores agree. Stocks hidden in this run are left out."""
+    with db_connect() as connection:
+        run = connection.execute(
+            "SELECT run_type FROM scoring_runs WHERE id = ? AND deleted_at IS NULL", (run_id,)
+        ).fetchone()
+        if not run:
+            return None
+        hidden = hidden_run_tickers(connection, run_id)
+        rows = connection.execute(
+            """
+            SELECT other.run_id, mine.ticker, mine.score, other.score AS other_score, other.model
+            FROM scoring_results AS mine
+            JOIN scoring_results AS other ON other.ticker = mine.ticker AND other.run_id != mine.run_id
+            JOIN scoring_runs AS runs ON runs.id = other.run_id
+            WHERE mine.run_id = ? AND runs.deleted_at IS NULL AND runs.run_type = ?
+              AND mine.score IS NOT NULL AND mine.error IS NULL
+              AND other.score IS NOT NULL AND other.error IS NULL
+            """,
+            (run_id, run["run_type"]),
+        ).fetchall()
+        pairs, models = {}, {}
+        for row in rows:
+            if row["ticker"] in hidden:
+                continue
+            pairs.setdefault(row["run_id"], []).append((float(row["score"]), float(row["other_score"])))
+            if row["model"]:
+                counts = models.setdefault(row["run_id"], {})
+                counts[row["model"]] = counts.get(row["model"], 0) + 1
+        runs = []
+        for row in connection.execute(
+            "SELECT id, name, model, reasoning_mode, starred, created_at FROM scoring_runs ORDER BY id DESC"
+        ):
+            if row["id"] not in pairs:
+                continue
+            answered = models.get(row["id"])
+            runs.append({
+                "id": row["id"],
+                "name": row["name"] or f"Run #{row['id']}",
+                "model": max(answered, key=answered.get) if answered else row["model"],
+                "reasoning_mode": row["reasoning_mode"],
+                "starred": bool(row["starred"]),
+                "created_at": row["created_at"],
+                **score_agreement(pairs[row["id"]]),
+            })
+    return {"run_id": run_id, "runs": runs}
+
+
+def compare_runs(run_id, other_id):
+    """The stocks two runs both scored, with each run's score and rank among those shared stocks."""
+    with db_connect() as connection:
+        found = {row["id"]: row["name"] or f"Run #{row['id']}" for row in connection.execute(
+            "SELECT id, name FROM scoring_runs WHERE id IN (?, ?) AND deleted_at IS NULL", (run_id, other_id)
+        )}
+        if run_id not in found or other_id not in found:
+            return None
+        hidden = hidden_run_tickers(connection, run_id)
+        rows = [dict(row) for row in connection.execute(
+            """
+            SELECT mine.ticker, mine.company_name AS company, mine.market_cap_value AS market_cap,
+                   mine.score, other.score AS other_score, companies.logo
+            FROM scoring_results AS mine
+            JOIN scoring_results AS other ON other.ticker = mine.ticker AND other.run_id = ?
+            LEFT JOIN companies ON companies.ticker = mine.ticker
+            WHERE mine.run_id = ?
+              AND mine.score IS NOT NULL AND mine.error IS NULL
+              AND other.score IS NOT NULL AND other.error IS NULL
+            ORDER BY mine.market_cap_value DESC, mine.ticker
+            """,
+            (other_id, run_id),
+        ) if row["ticker"] not in hidden]
+        industries = industries_for_tickers(connection, [row["ticker"] for row in rows]) if rows else {}
+    ranks = average_ranks([row["score"] for row in rows])
+    other_ranks = average_ranks([row["other_score"] for row in rows])
+    for row, rank, other_rank in zip(rows, ranks, other_ranks):
+        row.update(rank=rank, other_rank=other_rank, industry=industries.get(row["ticker"], ""))
+    return {
+        "run_id": run_id, "other_id": other_id, "name": found[run_id], "other_name": found[other_id],
+        **score_agreement([(float(row["score"]), float(row["other_score"])) for row in rows]),
+        "stocks": rows,
+    }
+
+
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
                   direction="asc", query="", score_target=None, batch="", last=None):
     payload = get_run(run_id, include_raw_response=False)
@@ -5726,6 +5840,17 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json({"error": "Run not found"}, 404)
                 return
             self.send_json(points)
+            return
+
+        compare_match = re.fullmatch(r"/api/runs/(\d+)/compare(?:/(\d+))?", parsed.path)
+        if compare_match:
+            ensure_scoring_schema()
+            run_id, other_id = compare_match.groups()
+            comparison = compare_runs(int(run_id), int(other_id)) if other_id else comparable_runs(int(run_id))
+            if comparison is None:
+                self.send_json({"error": "Run not found"}, 404)
+                return
+            self.send_json(comparison)
             return
 
         universe_options_match = re.fullmatch(r"/api/runs/(\d+)/universe-options", parsed.path)

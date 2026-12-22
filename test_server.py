@@ -2157,6 +2157,35 @@ class PortfolioTests(ServerTestCase):
         self.assertTrue(all(point["market_cap"] > 0 for point in points.values()))
         self.assertIsNone(server.run_market_cap_points(run_id + 999))
 
+    def test_runs_can_be_compared_on_the_stocks_they_share(self):
+        first, second = self.scored_run(), self.scored_run()
+        with self.connect() as connection:
+            for ticker, score in (("AAA", 60), ("BBB", 70)):
+                connection.execute(
+                    "UPDATE scoring_results SET score = ? WHERE run_id = ? AND ticker = ?", (score, second, ticker)
+                )
+            connection.execute(
+                "UPDATE scoring_results SET score = NULL, error = 'x' WHERE run_id = ? AND ticker = 'CCC'", (second,)
+            )
+            connection.commit()
+
+        result = server.compare_runs(first, second)
+        self.assertEqual([stock["ticker"] for stock in result["stocks"]], ["AAA", "BBB"])
+        self.assertEqual((result["shared"], result["average"], result["other_average"]), (2, 70, 65))
+        self.assertEqual(result["average_gap"], 25)
+        self.assertAlmostEqual(result["correlation"], -1)
+        self.assertAlmostEqual(result["rank_correlation"], -1)
+        self.assertEqual([(s["rank"], s["other_rank"]) for s in result["stocks"]], [(1, 2), (2, 1)])
+
+        listed = server.comparable_runs(first)["runs"]
+        self.assertEqual([run["id"] for run in listed], [second])
+        self.assertAlmostEqual(listed[0]["correlation"], result["correlation"])
+        self.assertIsNone(server.compare_runs(first, second + 999))
+        self.assertIsNone(server.comparable_runs(second + 999))
+
+    def test_equal_scores_share_their_average_rank(self):
+        self.assertEqual(server.average_ranks([50, 90, 50, 10]), [2.5, 1, 2.5, 4])
+
     def test_portfolio_applies_percentile_multiplier_and_normalizes_weights(self):
         portfolio = server.calculate_portfolio(
             self.scored_run(), "Test Portfolio", 3, 50, 4
