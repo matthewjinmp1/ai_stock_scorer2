@@ -21,6 +21,12 @@ IBKR order baskets. Runs at http://localhost:3001.
   score and rank correlation, average scores, the typical gap, a scatter chart, and a table of
   every shared stock with both scores and links to both answers. The picker lists each run with
   its shared-stock count and correlation. The choice is remembered per run.
+- The **Funds** page scores about 80 well-known funds with any run you pick: each fund's average
+  score weighted by how much of the fund each stock is, next to the same run weighted by market cap
+  (about what an index fund would score). Click a fund for its stocks. Stocks a run did not score,
+  mostly foreign ones, are left out of the average; "Fund Scored" says how much of the fund that
+  leaves, and funds under 50% are hidden unless you change the filter. Share classes of one company
+  (GOOGL and GOOG) count as the same stock.
 - Search (ranking and Companies) matches the start of words in the name, ticker or
   industry, so "ice" finds ICE but not every "Services" company. Commas separate alternatives:
   "msft, amzn" finds both.
@@ -252,6 +258,19 @@ which can be sorted and searched. To refresh by hand:
 
 ```bash
 ./fetch_industries_to_db.py
+```
+
+### Fund holdings
+
+The Funds page's holdings come from Dataroma: what each fund owned at the end of the last
+reported quarter. Once a week the server reads the fund list and every fund's pages, about 100
+requests 2 seconds apart (4 minutes), and saves them in `companies.db`, logging to
+`fund_refresh.log`. A fund that can't be read in full keeps its last holdings. Picking a run or
+opening a fund never contacts Dataroma. The data is for personal use; Dataroma does not allow
+republishing it. To refresh by hand:
+
+```bash
+./fetch_funds_to_db.py
 ```
 
 ### Company descriptions

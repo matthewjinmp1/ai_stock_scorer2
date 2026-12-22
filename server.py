@@ -27,6 +27,7 @@ from ibkr_schedule import next_basket_schedule
 from openrouter_transport import ConnectionDeadline, fetch_completion
 from pathlib import Path as _UiPrefsPath
 import ui_prefs
+import funds
 import sec_listings
 _UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
 
@@ -1031,6 +1032,39 @@ def refresh_industries():
         _industry_refresh["running"] = False
 
 
+# Weekly superinvestor holdings from Dataroma (the Funds page): about 100 requests, 2 s apart.
+FUND_REFRESH_DAYS = 7
+FUND_REFRESH_LOG_PATH = ROOT / "fund_refresh.log"
+_fund_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+
+
+def fund_refresh_due(now=None):
+    # The newest fund decides, so one fund that keeps failing can't cause a full download every hour.
+    try:
+        with db_connect() as connection:
+            fetched = connection.execute("SELECT MAX(fetched_at) FROM funds").fetchone()[0]
+    except sqlite3.Error:
+        fetched = None
+    return fetched is None or fetched < (now or time.time()) - FUND_REFRESH_DAYS * 86400
+
+
+def refresh_funds():
+    _fund_refresh.update(running=True, last_attempt=time.time())
+    try:
+        with open(FUND_REFRESH_LOG_PATH, "a") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} weekly fund refresh\n")
+            log.flush()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "fetch_funds_to_db.py")],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
+            )
+        _fund_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see fund_refresh.log"
+    except (OSError, subprocess.SubprocessError) as exc:
+        _fund_refresh["error"] = str(exc)
+    finally:
+        _fund_refresh["running"] = False
+
+
 def industries_for_tickers(connection, tickers=None, run_id=None):
     """{ticker: "Semiconductors, Tech Hardware, ..."}: specific industries first
     (smallest category first), broad ones last. Limited to a run's or the given tickers."""
@@ -1126,6 +1160,8 @@ def company_refresh_loop():
                 refresh_companies()
             if industry_refresh_due() and time.time() - _industry_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_industries()
+            if fund_refresh_due() and time.time() - _fund_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_funds()
             sec_listings.refresh_if_due()
             if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
                     and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):
@@ -5606,6 +5642,8 @@ def watched_signature():
         "response.js",
         "portfolio.html",
         "portfolio.js",
+        "funds.html",
+        "funds.js",
         "common.js",
         "theme.js",
         "data-table.js",
@@ -5823,6 +5861,28 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/runs":
             ensure_scoring_schema()
             self.send_json({"runs": list_runs()})
+            return
+
+        fund_match = re.fullmatch(r"/api/funds(?:/([^/]+))?", parsed.path)
+        if fund_match:
+            ensure_scoring_schema()
+            run_text = dict(parse_qsl(parsed.query)).get("run", "")
+            run_id = int(run_text) if run_text.isdecimal() else None
+            with db_connect() as connection:
+                if fund_match.group(1):
+                    payload = funds.fund_detail(connection, unquote(fund_match.group(1)), run_id)
+                    if payload:
+                        industries = industries_for_tickers(
+                            connection, [h["company_ticker"] for h in payload["holdings"] if h["company_ticker"]]
+                        )
+                        for holding in payload["holdings"]:
+                            holding["industry"] = industries.get(holding["company_ticker"], "")
+                else:
+                    payload = funds.fund_list(connection, run_id)
+            if payload is None:
+                self.send_json({"error": "Fund not found"}, 404)
+                return
+            self.send_json({**payload, "refreshing": _fund_refresh["running"], "refresh_error": _fund_refresh["error"]})
             return
 
         pending_match = re.fullmatch(r"/api/runs/(\d+)/pending", parsed.path)

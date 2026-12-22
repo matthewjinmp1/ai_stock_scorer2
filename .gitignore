@@ -9,6 +9,7 @@ scoring_worker.log
 data/ui_prefs.json
 company_refresh.log
 industry_refresh.log
+fund_refresh.log
 description_refresh.log
 description_refresh.lock
 data/sec_listings.json

@@ -1,0 +1,110 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import fetch_funds_to_db as fetcher
+import funds
+import server
+from test_server import ServerTestCase
+
+
+def holding_row(ticker, name, value, activity=""):
+    return (f'<tr><td class="hist"><a href="/m/hist/hist.php?f=X&s={ticker}">&#8801</a></td>'
+            f'<td class="stock"><a href="/m/stock.php?sym={ticker}">{ticker}<span> - {name}</span></a></td>'
+            f'<td>1.00</td><td class="red">{activity}</td><td>10</td><td>$1.00</td><td>${value:,}</td></tr>')
+
+
+def fund_page(rows, count, value, pages=1):
+    links = "".join(f'<a href="/m/holdings.php?m=X&L={page}">{page}</a>' for page in range(1, pages + 1) if pages > 1)
+    return (f'<p>Period: <span>Q3 2026</span> Portfolio date: <span>30 Sep 2026</span> No. of stocks: <span>{count}</span>'
+            f' Portfolio value: <span>${value:,}</span></p><table id="grid"><thead><tr><td>Stock</td></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table><div id="pages">{links}</div>')
+
+
+class FetchFundsTest(unittest.TestCase):
+    def test_reads_the_fund_list(self):
+        page = ('<td class="man"><a href="/m/holdings.php?m=BRK" >Warren Buffett - Berkshire &amp; Co</a></td>'
+                '<td class="man"><a href="/m/holdings.php?m=mc" >Lee Ainslie</a></td>')
+        self.assertEqual(fetcher.parse_fund_list(page), [("BRK", "Warren Buffett - Berkshire & Co"), ("mc", "Lee Ainslie")])
+
+    def test_reads_every_page_of_a_fund(self):
+        pages = {
+            "https://www.dataroma.com/m/holdings.php?m=X": fund_page(
+                [holding_row("BRK.B", "Berkshire", 600, "Reduce 5.70%")], 2, 1000, pages=2),
+            "https://www.dataroma.com/m/holdings.php?m=X&L=2": fund_page([holding_row("KO", "Coca Cola", 400)], 2, 1000, pages=2),
+        }
+        with mock.patch.object(fetcher, "fetch", side_effect=pages.__getitem__):
+            fund = fetcher.fetch_fund("X", pause=0)
+        self.assertEqual((fund["period"], fund["portfolio_date"], fund["value"]), ("Q3 2026", "30 Sep 2026", 1000))
+        self.assertEqual([(r["ticker"], r["name"], r["value"], r["activity"]) for r in fund["rows"]],
+                         [("BRK.B", "Berkshire", 600, "Reduce 5.70%"), ("KO", "Coca Cola", 400, "")])
+
+    def test_a_short_read_is_refused(self):
+        page = fund_page([holding_row("KO", "Coca Cola", 400)], 2, 1000)
+        with mock.patch.object(fetcher, "fetch", return_value=page), self.assertRaises(ValueError):
+            fetcher.fetch_fund("X", pause=0)
+
+
+class FundScoresTest(ServerTestCase):
+    def save_fund(self, code, name, holdings):
+        rows = [{"ticker": t, "name": t, "value": v, "activity": ""} for t, v in holdings]
+        with server.db_connect() as connection:
+            fetcher.save_fund(connection, code, name, {
+                "period": "Q3 2026", "portfolio_date": "30 Sep 2026", "value": sum(v for _t, v in holdings), "rows": rows})
+
+    def make_run(self, scores):
+        with mock.patch.object(server, "start_scoring_worker_process"):
+            run_id = server.create_scoring_run(
+                "Fund test", "Evaluate COMPANY and output score: xx", "subagents", company_count=len(scores))
+            server.record_subagent_results(
+                run_id, [{"ticker": t, "score": s} for t, s in scores.items()], default_model="claude-haiku-5-5")
+        return run_id
+
+    def test_a_fund_is_averaged_by_what_it_holds(self):
+        run_id = self.make_run({"AAA": 80, "BBB": 40})
+        self.save_fund("ONE", "Fund One", [("AAA", 300), ("BBB", 100), ("ZZZ", 100)])
+        with server.db_connect() as connection:
+            listed = funds.fund_list(connection, run_id)
+            detail = funds.fund_detail(connection, "ONE", run_id)
+            self.assertIsNone(funds.fund_detail(connection, "NOPE", run_id))
+        fund = listed["funds"][0]
+        self.assertEqual(fund["score"], 70)  # (80 * 300 + 40 * 100) / 400: ZZZ is not in the run
+        self.assertEqual(fund["simple_score"], 60)
+        self.assertEqual(fund["scored_share"], 80)
+        self.assertEqual(fund["above_50_share"], 75)
+        self.assertEqual((fund["scored_count"], fund["stock_count"]), (2, 3))
+        self.assertEqual((fund["best"]["ticker"], fund["worst"]["ticker"], fund["top"]["ticker"]), ("AAA", "BBB", "AAA"))
+        self.assertEqual([(h["ticker"], h["score"], h["weight"]) for h in detail["holdings"]],
+                         [("AAA", 80, 60), ("BBB", 40, 20), ("ZZZ", None, 20)])
+
+    def test_nothing_scored_gives_no_average(self):
+        run_id = self.make_run({"AAA": 80})
+        self.save_fund("ONE", "Fund One", [("ZZZ", 100)])
+        with server.db_connect() as connection:
+            fund = funds.fund_list(connection, run_id)["funds"][0]
+        self.assertIsNone(fund["score"])
+        self.assertEqual(fund["scored_share"], 0)
+
+    def test_the_default_run_is_the_newest_big_one(self):
+        self.assertEqual(funds.default_run_id([{"id": 3, "scored": 1}, {"id": 2, "scored": 60}, {"id": 1, "scored": 100}]), 2)
+        self.assertIsNone(funds.default_run_id([]))
+
+    def test_share_classes_match(self):
+        self.assertEqual(funds.run_ticker("BRK.B", {"BRK-B"}), "BRK-B")
+        self.assertEqual(funds.run_ticker("GOOGL", {"GOOG"}), "GOOG")
+        self.assertEqual(funds.run_ticker("GOOG", {"GOOG", "GOOGL"}), "GOOG")
+        self.assertIsNone(funds.run_ticker("KO", {"PEP"}))
+
+    def test_refreshed_once_a_week(self):
+        self.assertTrue(server.fund_refresh_due())
+        self.save_fund("ONE", "Fund One", [("AAA", 100)])
+        self.assertFalse(server.fund_refresh_due())
+        self.assertTrue(server.fund_refresh_due(now=time.time() + 8 * 86400))
+
+
+del ServerTestCase  # imported for its setup; its own module runs it
+
+if __name__ == "__main__":
+    unittest.main()

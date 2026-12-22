@@ -1,0 +1,149 @@
+"""Superinvestor funds scored with a run: each fund's holdings (saved by fetch_funds_to_db.py)
+matched to the run's scores, then averaged by how much of the fund each stock is."""
+from fetch_funds_to_db import BASE_URL, create_schema
+
+# Share classes of one company. A run scores one class, so a fund holding the other still counts.
+SHARE_CLASSES = [
+    ("GOOGL", "GOOG"), ("BRK-A", "BRK-B"), ("FOXA", "FOX"), ("NWSA", "NWS"), ("LBRDA", "LBRDK"),
+    ("LBTYA", "LBTYB", "LBTYK"), ("LILA", "LILAK"), ("FWONA", "FWONK"), ("LLYVA", "LLYVK"),
+    ("BATRA", "BATRK"), ("Z", "ZG"), ("UA", "UAA"), ("HEI", "HEI-A"), ("LEN", "LEN-B"),
+    ("BF-A", "BF-B"), ("MOG-A", "MOG-B"), ("UHAL", "UHAL-B"), ("BIO", "BIO-B"), ("CWEN", "CWEN-A"),
+    ("GEF", "GEF-B"), ("RUSHA", "RUSHB"), ("CRD-A", "CRD-B"), ("HUB-A", "HUB-B"), ("MKC", "MKC-V"),
+    ("LGF-A", "LGF-B"), ("CENT", "CENTA"), ("GTN", "GTN-A"), ("WSO", "WSO-B"), ("PSKY", "PARA", "PARAA"),
+]
+_CLASS_OF = {ticker: group for group in SHARE_CLASSES for ticker in group}
+
+
+def run_ticker(ticker, known):
+    """The ticker `known` lists this stock under (BRK.B is BRK-B there, GOOGL may be GOOG), or None."""
+    ticker = str(ticker or "").upper().replace(".", "-").replace("/", "-")
+    for candidate in (ticker, *_CLASS_OF.get(ticker, ())):
+        if candidate in known:
+            return candidate
+    return None
+
+
+def scored_runs(connection):
+    """Runs a fund can be scored with, newest first."""
+    rows = connection.execute(
+        """
+        SELECT runs.id, runs.name, runs.model, COUNT(*) AS scored
+        FROM scoring_runs AS runs JOIN scoring_results AS results ON results.run_id = runs.id
+        WHERE runs.deleted_at IS NULL AND runs.run_type = 'scoring'
+          AND results.score IS NOT NULL AND results.error IS NULL
+        GROUP BY runs.id ORDER BY runs.id DESC
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def default_run_id(runs):
+    """The newest run that scored at least half as many stocks as the biggest one: small test
+    runs match too few holdings to say anything about a fund."""
+    most = max((run["scored"] for run in runs), default=0)
+    return next((run["id"] for run in runs if run["scored"] * 2 >= most), None)
+
+
+def run_scores(connection, run_id):
+    rows = connection.execute(
+        "SELECT ticker, score, market_cap_value FROM scoring_results "
+        "WHERE run_id = ? AND score IS NOT NULL AND error IS NULL", (run_id,)
+    ).fetchall()
+    return {row["ticker"].upper(): (float(row["score"]), row["market_cap_value"] or 0) for row in rows}
+
+
+def weighted_average(pairs):
+    """Average of (score, weight) pairs, or None when nothing has weight."""
+    total = sum(weight for _score, weight in pairs)
+    return sum(score * weight for score, weight in pairs) / total if total else None
+
+
+def score_holdings(holdings, scores):
+    """Adds `score` and `run_ticker` to each holding and returns the fund's figures. Averages are
+    over the scored stocks only; `scored_share` says how much of the fund that is."""
+    total = sum(holding["value"] for holding in holdings)
+    scored = []
+    for holding in holdings:
+        match = run_ticker(holding["ticker"], scores)
+        holding["run_ticker"] = match
+        holding["score"] = scores[match][0] if match else None
+        holding["weight"] = 100 * holding["value"] / total if total else 0
+        if match:
+            scored.append(holding)
+    pairs = [(holding["score"], holding["value"]) for holding in scored]
+    scored_value = sum(value for _score, value in pairs)
+    best = max(scored, key=lambda holding: (holding["score"], holding["value"]), default=None)
+    worst = min(scored, key=lambda holding: (holding["score"], -holding["value"]), default=None)
+    brief = lambda holding: {key: holding[key] for key in ("ticker", "name", "score", "weight")} if holding else None
+    return {
+        "score": weighted_average(pairs),
+        "simple_score": sum(score for score, _value in pairs) / len(pairs) if pairs else None,
+        "scored_count": len(scored),
+        "scored_share": 100 * scored_value / total if total else 0,
+        "above_50_share": 100 * sum(v for s, v in pairs if s >= 50) / scored_value if scored_value else None,
+        "top": brief(max(holdings, key=lambda holding: holding["value"], default=None)),
+        "best": brief(best), "worst": brief(worst),
+    }
+
+
+def _holdings(connection):
+    by_fund = {}
+    for row in connection.execute(
+        "SELECT code, ticker, name, value, activity FROM fund_holdings ORDER BY code, position"
+    ):
+        by_fund.setdefault(row["code"], []).append(dict(row))
+    return by_fund
+
+
+def _pick_run(runs, run_id):
+    if run_id is not None and any(run["id"] == run_id for run in runs):
+        return run_id
+    return default_run_id(runs)
+
+
+def _fund_facts(row):
+    return {**dict(row), "url": f"{BASE_URL}/m/holdings.php?m={row['code']}"}
+
+
+def fund_list(connection, run_id=None):
+    """Every fund scored with one run, plus what the run itself averages when weighted by market
+    cap (roughly what an index fund of the same stocks would score)."""
+    create_schema(connection)
+    runs = scored_runs(connection)
+    run_id = _pick_run(runs, run_id)
+    scores = run_scores(connection, run_id) if run_id else {}
+    holdings = _holdings(connection)
+    funds = []
+    for row in connection.execute("SELECT * FROM funds ORDER BY name"):
+        funds.append({**_fund_facts(row), **score_holdings(holdings.get(row["code"], []), scores)})
+    return {
+        "run_id": run_id, "runs": runs, "funds": funds,
+        "market_score": weighted_average(list(scores.values())),
+        "fetched_at": max((fund["fetched_at"] for fund in funds), default=None),
+    }
+
+
+def fund_detail(connection, code, run_id=None):
+    """One fund's holdings with the run's scores, biggest first, or None for an unknown fund."""
+    create_schema(connection)
+    row = connection.execute("SELECT * FROM funds WHERE code = ?", (code,)).fetchone()
+    if not row:
+        return None
+    runs = scored_runs(connection)
+    run_id = _pick_run(runs, run_id)
+    scores = run_scores(connection, run_id) if run_id else {}
+    holdings = _holdings(connection).get(code, [])
+    figures = score_holdings(holdings, scores)
+    companies = {
+        company["ticker"].upper(): company
+        for company in connection.execute("SELECT ticker, name, logo FROM companies")
+    }
+    for holding in holdings:
+        match = holding["run_ticker"] or run_ticker(holding["ticker"], companies)
+        company = companies.get(match)
+        holding["logo"] = company["logo"] if company else ""
+        holding["company_ticker"] = match
+    return {
+        "run_id": run_id, "runs": runs, "fund": {**_fund_facts(row), **figures},
+        "holdings": holdings, "market_score": weighted_average(list(scores.values())),
+    }

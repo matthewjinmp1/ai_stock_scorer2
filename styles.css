@@ -1219,3 +1219,12 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .results-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
 .results-bar .filter-toolbar { flex: 1 1 auto; margin: 0; }
 .results-bar .table-display-tools { margin: 0 0 0 auto; }
+
+/* ---------- Funds ---------- */
+.funds-intro { margin: 0 0 14px; color: var(--text-2); font-size: 13px; }
+.funds-toolbar .funds-run-picker { flex: 0 1 460px; }
+.funds-toolbar label:nth-child(2) { flex: 0 1 230px; }
+.funds-toolbar label:nth-child(3) { flex: 0 1 190px; }
+.funds-toolbar .filter-status { flex-basis: 100%; }
+.funds-aside { color: var(--muted); font-weight: 400; }
+.funds-no-logo { flex: 0 0 26px; }

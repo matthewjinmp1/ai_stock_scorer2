@@ -11,6 +11,7 @@ export const SECTIONS = [
   ["stock-lists", "Stock Lists", "stockListsTab", "stockListsPanel"],
   ["manual-rankings", "Manual Rankings", "manualRankingsTab", "manualRankingsPanel"],
   ["companies", "Companies", "companiesTab", "companiesPanel"],
+  ["funds", "Funds", "fundsTab", null, "/funds.html"], // a page of its own, always a link
   ["confidence-scores", "Confidence", "confidenceScoresTab", "confidenceScoresPanel"],
 ];
 
@@ -36,13 +37,13 @@ function renderThemeButton(button) {
 export function mountHeader({ tabs = false, active = "" } = {}) {
   const header = document.createElement("header");
   header.className = "app-header";
-  const items = SECTIONS.map(([key, label, tabId, panelId]) => {
-    if (tabs) {
+  const items = SECTIONS.map(([key, label, tabId, panelId, page]) => {
+    if (tabs && !page) {
       return `<button id="${tabId}" class="home-tab" type="button" role="tab" aria-selected="false" ` +
         `aria-controls="${panelId}" data-home-tab="${key}" tabindex="-1">${label}</button>`;
     }
     const current = key === active ? ` is-active" aria-current="page` : "";
-    return `<a class="home-tab${current}" href="/#${key}">${label}</a>`;
+    return `<a class="home-tab${current}" href="${page || `/#${key}`}">${label}</a>`;
   }).join("");
   header.innerHTML = `
     <a class="brand" href="/#runs" title="AI Stock Scorer">${LOGO_SVG}<span>AI Stock Scorer</span></a>
