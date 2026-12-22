@@ -1,5 +1,6 @@
 // Superinvestor funds scored with a run. /funds.html lists every fund with its weighted average
-// score; /funds.html?fund=BRK shows one fund's stocks. The server does the matching (funds.py).
+// score; /funds.html?fund=BRK shows one fund's stocks. Stock indexes work the same way under codes
+// such as ^SP500. The server does the matching (funds.py).
 import { DataTable } from "./data-table.js";
 import { escapeHtml, fetchJson, industryCell, mountHeader, searchMatches, timeAgo, watchForReload } from "./common.js";
 
@@ -9,6 +10,7 @@ watchForReload();
 const $ = (selector) => document.querySelector(selector);
 const params = new URLSearchParams(window.location.search);
 const fundCode = params.get("fund");
+const isIndex = Boolean(fundCode?.startsWith("^"));
 const RUN_KEY = "funds-run"; // the run last picked, shared by the list and the fund pages
 const COVERAGE_KEY = "funds-minimum-scored";
 const SORT_KEY = fundCode ? "fund-holdings-sort" : "funds-sort";
@@ -88,6 +90,10 @@ const holdingColumns = [
     ? `<a class="details-link" href="/response.html?run=${data.run_id}&ticker=${encodeURIComponent(holding.run_ticker)}">Open</a>` : "--" },
 ];
 
+// An index has no quarterly moves, and its stocks' values are only those of the ETF it is read from.
+const stockColumns = isIndex ? holdingColumns.filter((column) => !["value", "activity"].includes(column.key)) : holdingColumns;
+const layoutKey = isIndex ? "index-stocks" : fundCode ? "fund-holdings" : "funds";
+
 const TEXT_SORTS = ["name", "activity", "industry"];
 const table = new DataTable({
   table: $("#fundsTable"),
@@ -96,9 +102,9 @@ const table = new DataTable({
   selectorOptions: $("#fundsColumnSelectorOptions"),
   resetColumnsButton: $("#resetFundsColumnsButton"),
   resetOrderButton: $("#resetFundsColumnOrderButton"),
-  storageKey: fundCode ? "fund-holdings-columns" : "funds-columns",
-  orderStorageKey: fundCode ? "fund-holdings-column-order" : "funds-column-order",
-  widthStorageKey: fundCode ? "fund-holdings-column-widths" : "funds-column-widths",
+  storageKey: `${layoutKey}-columns`,
+  orderStorageKey: `${layoutKey}-column-order`,
+  widthStorageKey: `${layoutKey}-column-widths`,
   statusElement: $("#fundsStatus"),
   onSort: (key) => {
     sort = sort.key === key
@@ -107,7 +113,7 @@ const table = new DataTable({
     store(SORT_KEY, sort);
     renderTable();
   },
-  columns: fundCode ? holdingColumns : fundColumns,
+  columns: fundCode ? stockColumns : fundColumns,
 });
 
 // Empty cells stay at the bottom whichever way the column is sorted.
@@ -156,9 +162,9 @@ function renderTiles(shown) {
     $("#fundsTiles").innerHTML = [
       tile("Weighted Average Score", one(fund.score), `The whole run, market cap weighted: ${one(data.market_score)}`),
       tile("Simple Average", one(fund.simple_score), "Every scored stock counted the same"),
-      tile("In Stocks 50+", percent(fund.above_50_share), "Of the scored money"),
-      tile("Fund Scored", percent(fund.scored_share), `${plain(fund.scored_count)} of ${plain(fund.stock_count)} stocks are in this run`),
-      tile("Portfolio Value", dollars(fund.value), `As of ${escapeHtml(fund.portfolio_date)}`),
+      tile("In Stocks 50+", percent(fund.above_50_share), isIndex ? "Of the scored part, by weight" : "Of the scored money"),
+      tile(isIndex ? "Index Scored" : "Fund Scored", percent(fund.scored_share), `${plain(fund.scored_count)} of ${plain(fund.stock_count)} stocks are in this run`),
+      ...(isIndex ? [] : [tile("Portfolio Value", dollars(fund.value), `As of ${escapeHtml(fund.portfolio_date)}`)]),
     ].join("");
     return;
   }
@@ -173,6 +179,19 @@ function renderTiles(shown) {
     tile("Funds Above The Run", `${plain(ahead)} of ${plain(scored.length)}`, "Beat the market cap weighted run score"),
     tile("Top Fund", top ? one(top.score) : "--", top ? escapeHtml(top.name) : ""),
   ].join("");
+}
+
+// Under half scored, an index's average only describes its biggest stocks, so it is greyed.
+function renderIndexes() {
+  $("#indexTiles").hidden = !data.indexes.length;
+  $("#indexTiles").innerHTML = data.indexes.map((index) => {
+    const thin = index.scored_share < 50;
+    const coverage = `${plain(index.scored_count)} of ${plain(index.stock_count)} scored`;
+    return `<a class="metric-card${thin ? " thin-coverage" : ""}" href="${escapeHtml(pageUrl(index.code, data.run_id))}"
+      title="${percent(index.scored_share)} of the index by weight is scored. Members as of ${escapeHtml(index.portfolio_date)}">
+      <span>${escapeHtml(index.name)}</span><strong>${one(index.score)}</strong>
+      <small class="metric-note">Simple average ${one(index.simple_score)}<br>${thin ? `Only ${coverage}` : coverage}</small></a>`;
+  }).join("");
 }
 
 function runLabel(run) {
@@ -207,9 +226,11 @@ async function load(runId) {
   if (fundCode) {
     document.title = `${payload.fund.name} - Funds`;
     $("#fundsTitle").textContent = payload.fund.name;
-    $("#fundsIntro").innerHTML = `Stocks held on ${escapeHtml(payload.fund.portfolio_date)}, from <a href="${escapeHtml(payload.fund.url)}" target="_blank" rel="noopener">Dataroma</a>. Stocks the run did not score are left out of the averages.`;
+    $("#fundsIntro").innerHTML = `Stocks ${isIndex ? "in the index" : "held"} on ${escapeHtml(payload.fund.portfolio_date)}, from <a href="${escapeHtml(payload.fund.url)}" target="_blank" rel="noopener">${isIndex ? `the iShares ETF that tracks the index (${escapeHtml(payload.fund.etf)})` : "Dataroma"}</a>. Stocks the run did not score are left out of the averages.`;
     $("#fundsBackLink").href = pageUrl(null, payload.run_id);
     renderTiles();
+  } else {
+    renderIndexes();
   }
   renderTable();
 }

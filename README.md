@@ -26,7 +26,9 @@ IBKR order baskets. Runs at http://localhost:3001.
   (about what an index fund would score). Click a fund for its stocks. Stocks a run did not score,
   mostly foreign ones, are left out of the average; "Fund Scored" says how much of the fund that
   leaves, and funds under 50% are hidden unless you change the filter. Share classes of one company
-  (GOOGL and GOOG) count as the same stock.
+  (GOOGL and GOOG) count as the same stock. A second row of boxes scores the S&P 500, S&P 400,
+  S&P 600 and Russell 2000 the same way, each with its simple average and how many members the run
+  scored; an index less than half scored is greyed. Click one for its stocks.
 - Search (ranking and Companies) matches the start of words in the name, ticker or
   industry, so "ice" finds ICE but not every "Services" company. Commas separate alternatives:
   "msft, amzn" finds both.
@@ -271,6 +273,17 @@ republishing it. To refresh by hand:
 
 ```bash
 ./fetch_funds_to_db.py
+```
+
+### Index members
+
+The members and weights of the S&P 500, 400 and 600 and the Russell 2000 come from the holdings
+files of the iShares ETFs that track them (IVV, IJH, IJR, IWM). The server downloads the four files
+once a week, 2 seconds apart, into `companies.db`, logging to `fund_refresh.log`. An index that
+can't be read in full keeps its last members. To refresh by hand:
+
+```bash
+./fetch_indexes_to_db.py
 ```
 
 ### Company descriptions

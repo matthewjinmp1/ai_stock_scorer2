@@ -1036,33 +1036,52 @@ def refresh_industries():
 FUND_REFRESH_DAYS = 7
 FUND_REFRESH_LOG_PATH = ROOT / "fund_refresh.log"
 _fund_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+# Weekly index members from the iShares ETFs that track them: 4 downloads, 2 s apart.
+INDEX_REFRESH_DAYS = 7
+_index_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+
+
+def holdings_refresh_due(table, days, now=None):
+    # The newest row decides, so one fund that keeps failing can't cause a full download every hour.
+    try:
+        with db_connect() as connection:
+            fetched = connection.execute(f"SELECT MAX(fetched_at) FROM {table}").fetchone()[0]
+    except sqlite3.Error:
+        fetched = None
+    return fetched is None or fetched < (now or time.time()) - days * 86400
 
 
 def fund_refresh_due(now=None):
-    # The newest fund decides, so one fund that keeps failing can't cause a full download every hour.
+    return holdings_refresh_due("funds", FUND_REFRESH_DAYS, now)
+
+
+def index_refresh_due(now=None):
+    return holdings_refresh_due("market_indexes", INDEX_REFRESH_DAYS, now)
+
+
+def refresh_holdings(state, script, title):
+    state.update(running=True, last_attempt=time.time())
     try:
-        with db_connect() as connection:
-            fetched = connection.execute("SELECT MAX(fetched_at) FROM funds").fetchone()[0]
-    except sqlite3.Error:
-        fetched = None
-    return fetched is None or fetched < (now or time.time()) - FUND_REFRESH_DAYS * 86400
+        with open(FUND_REFRESH_LOG_PATH, "a") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} weekly {title} refresh\n")
+            log.flush()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / script)],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
+            )
+        state["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see fund_refresh.log"
+    except (OSError, subprocess.SubprocessError) as exc:
+        state["error"] = str(exc)
+    finally:
+        state["running"] = False
 
 
 def refresh_funds():
-    _fund_refresh.update(running=True, last_attempt=time.time())
-    try:
-        with open(FUND_REFRESH_LOG_PATH, "a") as log:
-            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} weekly fund refresh\n")
-            log.flush()
-            result = subprocess.run(
-                [sys.executable, str(ROOT / "fetch_funds_to_db.py")],
-                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
-            )
-        _fund_refresh["error"] = None if result.returncode == 0 else f"exit code {result.returncode}; see fund_refresh.log"
-    except (OSError, subprocess.SubprocessError) as exc:
-        _fund_refresh["error"] = str(exc)
-    finally:
-        _fund_refresh["running"] = False
+    refresh_holdings(_fund_refresh, "fetch_funds_to_db.py", "fund")
+
+
+def refresh_indexes():
+    refresh_holdings(_index_refresh, "fetch_indexes_to_db.py", "index")
 
 
 def industries_for_tickers(connection, tickers=None, run_id=None):
@@ -1162,6 +1181,8 @@ def company_refresh_loop():
                 refresh_industries()
             if fund_refresh_due() and time.time() - _fund_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_funds()
+            if index_refresh_due() and time.time() - _index_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_indexes()
             sec_listings.refresh_if_due()
             if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
                     and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):

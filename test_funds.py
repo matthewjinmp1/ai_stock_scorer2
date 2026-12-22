@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import fetch_funds_to_db as fetcher
+import fetch_indexes_to_db as index_fetcher
 import funds
 import server
 from test_server import ServerTestCase
@@ -47,6 +48,33 @@ class FetchFundsTest(unittest.TestCase):
             fetcher.fetch_fund("X", pause=0)
 
 
+INDEX_FILE = """iShares Test ETF
+Fund Holdings as of,"Dec 21, 2026"
+Stock,"-"
+
+Ticker,Name,Asset Class,Market Value,Exchange
+"SMALL","SMALL CO","Equity","1,000.40","NYSE"
+"BF B","BROWN FORMAN CLASS B","Equity","5,000.00","NYSE"
+"USD","USD CASH","Cash","9,000.00","-"
+"RTYH7","FUTURE","Futures","9,000.00","CME"
+"GONE","BOUGHT OUT CVR","Equity","70.00","NO MARKET (E.G. UNLISTED)"
+"-","RIGHTS","Equity","70.00","NYSE"
+
+"The content contained herein is owned by BlackRock"
+"""
+
+
+class FetchIndexesTest(unittest.TestCase):
+    def test_reads_only_listed_stocks_biggest_first(self):
+        date, members = index_fetcher.parse_holdings(INDEX_FILE)
+        self.assertEqual(date, "Dec 21, 2026")
+        self.assertEqual([(m["ticker"], m["value"]) for m in members], [("BF-B", 5000), ("SMALL", 1000)])
+
+    def test_a_web_page_instead_of_the_file_is_refused(self):
+        with self.assertRaises(ValueError):
+            index_fetcher.parse_holdings("<!DOCTYPE html>\n<html></html>")
+
+
 class FundScoresTest(ServerTestCase):
     def save_fund(self, code, name, holdings):
         rows = [{"ticker": t, "name": t, "value": v, "activity": ""} for t, v in holdings]
@@ -78,6 +106,22 @@ class FundScoresTest(ServerTestCase):
         self.assertEqual((fund["best"]["ticker"], fund["worst"]["ticker"], fund["top"]["ticker"]), ("AAA", "BBB", "AAA"))
         self.assertEqual([(h["ticker"], h["score"], h["weight"]) for h in detail["holdings"]],
                          [("AAA", 80, 60), ("BBB", 40, 20), ("ZZZ", None, 20)])
+
+    def test_an_index_is_scored_like_a_fund(self):
+        run_id = self.make_run({"AAA": 80, "BBB": 40})
+        self.assertTrue(server.index_refresh_due())
+        members = [{"ticker": t, "name": t, "value": v} for t, v in (("AAA", 300), ("BBB", 100), ("ZZZ", 100))]
+        with server.db_connect() as connection:
+            index_fetcher.save_index(connection, "^SP500", "S&P 500", "IVV", 239726, "Dec 21, 2026", members)
+            listed = funds.fund_list(connection, run_id)
+            detail = funds.fund_detail(connection, "^SP500", run_id)
+            self.assertIsNone(funds.fund_detail(connection, "^NOPE", run_id))
+        self.assertEqual(listed["funds"], [])  # indexes stay out of the fund table
+        index = listed["indexes"][0]
+        self.assertEqual((index["score"], index["simple_score"], index["scored_share"]), (70, 60, 80))
+        self.assertEqual((index["scored_count"], index["stock_count"]), (2, 3))
+        self.assertEqual([(h["ticker"], h["score"]) for h in detail["holdings"]], [("AAA", 80), ("BBB", 40), ("ZZZ", None)])
+        self.assertFalse(server.index_refresh_due())
 
     def test_nothing_scored_gives_no_average(self):
         run_id = self.make_run({"AAA": 80})

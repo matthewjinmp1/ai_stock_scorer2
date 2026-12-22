@@ -1,5 +1,7 @@
 """Superinvestor funds scored with a run: each fund's holdings (saved by fetch_funds_to_db.py)
-matched to the run's scores, then averaged by how much of the fund each stock is."""
+matched to the run's scores, then averaged by how much of the fund each stock is. Stock indexes
+(saved by fetch_indexes_to_db.py) are scored the same way; their codes start with "^"."""
+import fetch_indexes_to_db
 from fetch_funds_to_db import BASE_URL, create_schema
 
 # Share classes of one company. A run scores one class, so a fund holding the other still counts.
@@ -105,6 +107,25 @@ def _fund_facts(row):
     return {**dict(row), "url": f"{BASE_URL}/m/holdings.php?m={row['code']}"}
 
 
+def _index_facts(row):
+    return {**dict(row), "url": f"https://www.ishares.com/us/products/{row['product']}/"}
+
+
+def _index_members(connection, code):
+    return [{**dict(row), "activity": ""} for row in connection.execute(
+        "SELECT ticker, name, value FROM index_members WHERE code = ? ORDER BY position", (code,))]
+
+
+def index_list(connection, scores):
+    """The S&P 500, 400 and 600 and the Russell 2000 scored with one run, in that order."""
+    fetch_indexes_to_db.create_schema(connection)
+    rows = {row["code"]: row for row in connection.execute("SELECT * FROM market_indexes")}
+    return [
+        {**_index_facts(rows[code]), **score_holdings(_index_members(connection, code), scores)}
+        for code, *_rest in fetch_indexes_to_db.INDEXES if code in rows
+    ]
+
+
 def fund_list(connection, run_id=None):
     """Every fund scored with one run, plus what the run itself averages when weighted by market
     cap (roughly what an index fund of the same stocks would score)."""
@@ -117,22 +138,25 @@ def fund_list(connection, run_id=None):
     for row in connection.execute("SELECT * FROM funds ORDER BY name"):
         funds.append({**_fund_facts(row), **score_holdings(holdings.get(row["code"], []), scores)})
     return {
-        "run_id": run_id, "runs": runs, "funds": funds,
+        "run_id": run_id, "runs": runs, "funds": funds, "indexes": index_list(connection, scores),
         "market_score": weighted_average(list(scores.values())),
         "fetched_at": max((fund["fetched_at"] for fund in funds), default=None),
     }
 
 
 def fund_detail(connection, code, run_id=None):
-    """One fund's holdings with the run's scores, biggest first, or None for an unknown fund."""
+    """One fund's (or index's) stocks with the run's scores, biggest first, or None if unknown."""
     create_schema(connection)
-    row = connection.execute("SELECT * FROM funds WHERE code = ?", (code,)).fetchone()
+    fetch_indexes_to_db.create_schema(connection)
+    is_index = code.startswith("^")
+    table = "market_indexes" if is_index else "funds"
+    row = connection.execute(f"SELECT * FROM {table} WHERE code = ?", (code,)).fetchone()
     if not row:
         return None
     runs = scored_runs(connection)
     run_id = _pick_run(runs, run_id)
     scores = run_scores(connection, run_id) if run_id else {}
-    holdings = _holdings(connection).get(code, [])
+    holdings = _index_members(connection, code) if is_index else _holdings(connection).get(code, [])
     figures = score_holdings(holdings, scores)
     companies = {
         company["ticker"].upper(): company
@@ -143,7 +167,9 @@ def fund_detail(connection, code, run_id=None):
         company = companies.get(match)
         holding["logo"] = company["logo"] if company else ""
         holding["company_ticker"] = match
+        if is_index and holding["ticker"] in companies:  # the ETF file has names in capitals
+            holding["name"] = companies[holding["ticker"]]["name"]
     return {
-        "run_id": run_id, "runs": runs, "fund": {**_fund_facts(row), **figures},
+        "run_id": run_id, "runs": runs, "fund": {**(_index_facts(row) if is_index else _fund_facts(row)), **figures},
         "holdings": holdings, "market_score": weighted_average(list(scores.values())),
     }
