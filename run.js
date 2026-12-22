@@ -1899,8 +1899,7 @@ function renderRun(run) {
   runResultsTable.setContext({
     offset: page.offset,
     view: activeResultView,
-    rowClass: "clickable-row",
-    rowAttributes: (result) => `data-ticker="${escapeHtml(result.ticker)}" data-response-url="${responseUrl(result)}"`,
+    rowAttributes: (result) => `data-ticker="${escapeHtml(result.ticker)}"`,
   });
   runResultsTable.setRows(visibleResults);
   restoreScrollPosition();
@@ -2052,13 +2051,10 @@ resultRows.addEventListener("click", (event) => {
     redriveFailedStock(redriveButton.dataset.redriveTicker, redriveButton);
     return;
   }
-  const row = event.target.closest("[data-response-url]");
-  if (!row) return;
-  const detailsLink = event.target.closest(".details-link");
-  const destination = new URL(
-    detailsLink?.dataset.detailsUrl || row.dataset.responseUrl,
-    window.location.origin
-  );
+  // Only the Details button opens a stock; clicking the row itself does nothing.
+  const detailsButton = event.target.closest("[data-details-url]");
+  if (!detailsButton) return;
+  const destination = new URL(detailsButton.dataset.detailsUrl, window.location.origin);
   destination.searchParams.set("sort", sortState.key);
   destination.searchParams.set("dir", sortState.direction);
   destination.searchParams.set("y", String(Math.max(0, Math.round(window.scrollY))));
