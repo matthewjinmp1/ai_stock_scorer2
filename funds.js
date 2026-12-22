@@ -220,6 +220,18 @@ function tile(label, value, note) {
   return `<article class="metric-card"><span>${label}</span><strong>${value}</strong><small class="metric-note">${note}</small></article>`;
 }
 
+// How closely the weighted score goes with beating the market (1 always, 0 no link, -1 the opposite).
+function marketLinkTile(shown, key, label, span) {
+  const pairs = shown.filter((fund) => has(fund.score) && has(fund[key])).map((fund) => [fund.score, fund[key]]);
+  const mean = (index) => pairs.reduce((sum, pair) => sum + pair[index], 0) / pairs.length;
+  const [x, y] = [mean(0), mean(1)];
+  const sum = (term) => pairs.reduce((total, [a, b]) => total + term(a - x, b - y), 0);
+  const spread = Math.sqrt(sum((a) => a * a) * sum((_a, b) => b * b));
+  const value = pairs.length >= 10 && spread ? sum((a, b) => a * b) / spread : null; // fewer says nothing
+  return tile(label, value === null ? "--" : value.toFixed(2).replace("-", "−"),
+    value === null ? "Too few funds with returns" : `Correlation ${span}, ${plain(pairs.length)} funds. 0 is no link, 1 is perfect`);
+}
+
 function renderTiles(shown) {
   if (fundCode) {
     const fund = data.fund;
@@ -242,6 +254,8 @@ function renderTiles(shown) {
     tile("Market Cap Weighted Run Score", one(data.market_score), `All ${plain(runSize)} stocks in the run, like an index fund`),
     tile("Funds Above The Run", `${plain(ahead)} of ${plain(scored.length)}`, "Beat the market cap weighted run score"),
     tile("Top Fund", top ? one(top.score) : "--", top ? escapeHtml(top.name) : ""),
+    marketLinkTile(shown, "since_after_versus", "Score vs Beating Market", "since each fund's start"),
+    marketLinkTile(shown, "ten_after_versus", "Score vs Beating Market, 10Y", "over 10 years"),
   ].join("");
 }
 
