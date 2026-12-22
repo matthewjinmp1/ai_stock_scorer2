@@ -242,7 +242,7 @@ const portfolioTable = new DataTable({
     if (!response.ok) throw new Error("Unable to save portfolio table columns.");
   },
   columns: [
-    { key: "position", label: "Number", render: (holding) => formatNumber(holding.position, 0) },
+    { key: "position", label: "#", render: (holding) => formatNumber(holding.position, 0) },
     {
       key: "company",
       label: "Company",
@@ -299,6 +299,10 @@ function renderPortfolio(portfolio) {
   document.querySelector("#portfolioPercentile").textContent = `${formatNumber(portfolio.minimum_score_percentile)}th`;
   document.querySelector("#portfolioMultiplier").textContent = `${formatNumber(portfolio.maximum_multiplier)}x`;
   document.querySelector("#portfolioHoldingCount").textContent = formatNumber(portfolio.holding_count, 0);
+  const totalWeight = portfolio.holdings.reduce((sum, holding) => sum + holding.portfolio_weight, 0);
+  document.querySelector("#portfolioAverageScore").textContent = totalWeight
+    ? formatNumber(portfolio.holdings.reduce((sum, holding) => sum + holding.score * holding.portfolio_weight, 0) / totalWeight, 1)
+    : "--";
   backToRunButton.addEventListener("click", () => {
     window.location.href = `/run.html?id=${encodeURIComponent(portfolio.run_id)}`;
   });

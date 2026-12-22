@@ -41,6 +41,7 @@ IBKR order baskets. Runs at http://localhost:3001.
 In Runs, select **Build Portfolio**, choose the rules, and click **Create portfolio**.
 Starting weights can be market cap, the square root of market cap (a middle ground: a company
 100 times bigger starts at 10 times the weight), or equal; the score multiplier applies on top.
+The portfolio page also shows the average score weighted by each stock's share of the portfolio.
 On the composition page, open **Export to IBKR**, enter a USD budget, and
 click **Fetch prices & calculate shares**. Fresh CompaniesMarketCap US prices
 are used only for sizing; stored prices are never substituted.
