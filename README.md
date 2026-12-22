@@ -300,8 +300,8 @@ covers, its period and its source, and clicking it opens the source. They are no
 
 - Mutual funds are after fees, to the end of September 2026, from Schwab's fund pages. Before-fee
   figures come from the same firm's separate accounts, which can differ a little from the fund.
-- Hedge funds publish little, so many figures are old or second-hand. Old ones are grey with their
-  years, and "fees not stated" marks a source that does not say. These sit in the After Fees columns.
+- Hedge funds publish little, so many figures are old or second-hand. Old ones are grey, and
+  the Return Notes column says "Fees not stated" where a source does not say. These sit in the After Fees columns.
 - Berkshire and Fairfax are share price returns, as shareholders pay no fund fee.
 - Returns are in dollars unless a currency is shown.
 

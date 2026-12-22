@@ -58,30 +58,45 @@ const monthYear = (date) => date.length > 4 ? `${MONTHS[Number(date.slice(5)) - 
 // Over a year and a half behind is an old record, so the figure is greyed.
 const isOld = (end) => !end || new Date(end.length > 4 ? `${end}-28` : `${end}-12-28`) < Date.now() - 1.5 * 365.25 * 86400e3;
 
-// One published return: the figure links to its source, and the period sits beside it.
-function returnCell(figure, sinceStart) {
+// One published return. The figure links to its source; its period has a column of its own.
+function returnCell(figure) {
   if (!figure) return "--";
-  const old = isOld(figure.end);
-  const endYear = figure.end?.slice(0, 4);
-  const period = sinceStart
-    ? figure.start ? (old && endYear ? `${figure.start}–${endYear}` : `since ${figure.start}`) : `to ${endYear}`
-    : `to ${monthYear(figure.end)}`;
-  const aside = [period, figure.currency, figure.fees_unstated && "fees not stated"].filter(Boolean).join(", ");
   const title = [
     `${figure.of}${figure.end ? `, to ${monthYear(figure.end)}` : ""}.`, figure.note,
     figure.fees_unstated && "The source does not say if fees are taken out.", "Click for the source.",
   ].filter(Boolean).join(" ");
-  return `<a class="fund-return${old ? " old" : ""}" href="${escapeHtml(figure.source)}" target="_blank" rel="noopener" title="${escapeHtml(title)}">${one(figure.value)}%</a> <span class="funds-aside">${escapeHtml(aside)}</span>`;
+  return `<a class="fund-return${isOld(figure.end) ? " old" : ""}" href="${escapeHtml(figure.source)}" target="_blank" rel="noopener" title="${escapeHtml(title)}">${one(figure.value)}%</a>`;
 }
 
+function periodCell(figure, sinceStart) {
+  if (!figure) return "--";
+  const endYear = figure.end?.slice(0, 4);
+  const text = !sinceStart ? monthYear(figure.end)
+    : !endYear ? `Since ${figure.start}` : figure.start ? `${figure.start}–${endYear}` : `To ${endYear}`;
+  return `<span class="funds-aside">${escapeHtml(text)}</span>`;
+}
+
+function returnNotes(returns) {
+  const figures = Object.values(returns || {});
+  return [
+    figures.some((figure) => figure.fees_unstated) && "Fees not stated",
+    ...new Set(figures.map((figure) => figure.currency && `In ${figure.currency}`)),
+  ].filter(Boolean).join(", ");
+}
+
+const RETURNS = [
+  ["since_after", "Since Start, After Fees", "Period, After Fees"],
+  ["since_before", "Since Start, Before Fees", "Period, Before Fees"],
+  ["ten_after", "10 Years, After Fees", "10 Years To, After Fees"],
+  ["ten_before", "10 Years, Before Fees", "10 Years To, Before Fees"],
+];
 const RETURN_COLUMNS = [
-  { key: "since_after", label: "Since Start, After Fees" },
-  { key: "since_before", label: "Since Start, Before Fees" },
-  { key: "ten_after", label: "10 Years, After Fees" },
-  { key: "ten_before", label: "10 Years, Before Fees" },
-].map((column) => ({
-  ...column, sortKey: column.key, render: (fund) => returnCell(fund.returns?.[column.key], column.key.startsWith("since")),
-}));
+  ...RETURNS.flatMap(([key, label, periodLabel]) => [
+    { key, label, sortKey: key, render: (fund) => returnCell(fund.returns?.[key]) },
+    { key: `${key}_period`, label: periodLabel, sortKey: `${key}_period`, render: (fund) => periodCell(fund.returns?.[key], key.startsWith("since")) },
+  ]),
+  { key: "return_notes", label: "Return Notes", sortKey: "return_notes", render: (fund) => `<span class="funds-aside">${escapeHtml(fund.return_notes || "--")}</span>` },
+];
 
 const fundColumns = [
   { key: "position", label: "#", render: (_fund, index) => index + 1 },
@@ -125,7 +140,7 @@ const holdingColumns = [
 const stockColumns = isIndex ? holdingColumns.filter((column) => !["value", "activity"].includes(column.key)) : holdingColumns;
 const layoutKey = isIndex ? "index-stocks" : fundCode ? "fund-holdings" : "funds";
 
-const TEXT_SORTS = ["name", "activity", "industry"];
+const TEXT_SORTS = ["name", "activity", "industry", "return_notes"];
 const table = new DataTable({
   table: $("#fundsTable"),
   body: $("#fundsRows"),
@@ -249,7 +264,11 @@ async function load(runId) {
   rows = fundCode ? payload.holdings : payload.funds.map((fund) => ({
     ...fund, top_weight: fund.top?.weight, best_score: fund.best?.score, worst_score: fund.worst?.score,
     date: Date.parse(fund.portfolio_date) || null,
-    ...Object.fromEntries(RETURN_COLUMNS.map(({ key }) => [key, fund.returns?.[key]?.value])),
+    ...Object.fromEntries(RETURNS.flatMap(([key]) => {
+      const figure = fund.returns?.[key];
+      return [[key, figure?.value], [`${key}_period`, figure?.end && `${figure.end} ${figure.start || ""}`]]; // newest end first
+    })),
+    return_notes: returnNotes(fund.returns),
   }));
   const select = $("#fundsRunSelect");
   select.innerHTML = payload.runs.map((run) => `<option value="${run.id}">${escapeHtml(runLabel(run))}</option>`).join("");
