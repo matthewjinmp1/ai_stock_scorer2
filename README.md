@@ -311,6 +311,9 @@ French's series of every US stock. They use the after-fee return, or the before-
 there is, and the market in the fund's own currency. Where only a start or end year is known, whole
 years are compared.
 
+"Average beat of funds #" averages those columns for the funds numbered in that range, in whatever
+order the table is sorted. Funds without a return are left out, and the count says how many had one.
+
 Nothing refreshes them. To update one, edit the file, then fill in the market's returns again:
 
 ```bash

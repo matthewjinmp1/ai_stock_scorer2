@@ -1225,6 +1225,10 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .funds-toolbar .funds-run-picker { flex: 0 1 460px; }
 .funds-toolbar label:nth-child(2) { flex: 0 1 230px; }
 .funds-toolbar label:nth-child(3) { flex: 0 1 190px; }
+.funds-range > span { display: block; margin-bottom: 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.funds-range > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.funds-range input { width: 72px; }
+.funds-range[hidden] { display: none; }
 .funds-toolbar .filter-status { flex-basis: 100%; }
 a.metric-card { color: inherit; text-decoration: none; }
 a.metric-card:hover, a.metric-card:focus-visible { border-color: var(--accent); }

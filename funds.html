@@ -42,6 +42,15 @@
               <option value="90">90% of the fund</option>
             </select>
           </label>
+          <div id="fundsRangeField" class="funds-range" title="Averages the funds with these numbers in the # column, in the order the table is sorted now">
+            <span>Average beat of funds #</span>
+            <div>
+              <input id="fundsRangeFrom" type="number" min="1" step="1" placeholder="1" aria-label="First fund number" />
+              <span>to</span>
+              <input id="fundsRangeTo" type="number" min="1" step="1" placeholder="Last" aria-label="Last fund number" />
+              <output id="fundsRangeResult" for="fundsRangeFrom fundsRangeTo"></output>
+            </div>
+          </div>
           <p id="fundsStatus" class="filter-status" role="status"></p>
         </section>
         <section class="table-display-tools" aria-label="Table display options">

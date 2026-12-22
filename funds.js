@@ -13,6 +13,7 @@ const fundCode = params.get("fund");
 const isIndex = Boolean(fundCode?.startsWith("^"));
 const RUN_KEY = "funds-run"; // the run last picked, shared by the list and the fund pages
 const COVERAGE_KEY = "funds-minimum-scored";
+const RANGE_KEY = "funds-average-range";
 const SORT_KEY = fundCode ? "fund-holdings-sort" : "funds-sort";
 
 function stored(key, fallback = null) {
@@ -84,12 +85,15 @@ function versusMarket(returns, span) {
   return figure && has(figure.market) ? { ...figure, kind, points: Math.round((figure.value - figure.market) * 10) / 10 } : null;
 }
 
+const beatText = (points, title = "") =>
+  `<span class="${points > 0 ? "change-up" : points < 0 ? "change-down" : ""}"${title && ` title="${escapeHtml(title)}"`}>${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points).toFixed(1)}%</span>`;
+
 function versusCell(versus) {
   if (!versus) return "--";
   const { points } = versus;
   const fees = versus.fees_unstated ? "fees not stated" : versus.kind.endsWith("after") ? "after fees" : "before fees";
   const title = `${one(versus.value)}% a year (${fees}) against ${one(versus.market)}% for the whole US stock market${versus.currency ? ` in ${versus.currency}` : ""} over the same months.`;
-  return `<span class="${points > 0 ? "change-up" : points < 0 ? "change-down" : ""}" title="${escapeHtml(title)}">${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points).toFixed(1)}%</span>`;
+  return beatText(points, title);
 }
 
 function returnNotes(returns) {
@@ -213,7 +217,7 @@ function renderTable() {
     notes.push(`${plain(shown.length)} ${shown.length === 1 ? "stock" : "stocks"}`);
   }
   $("#fundsStatus").textContent = notes.join(" · ");
-  if (!fundCode) renderTiles(shown);
+  if (!fundCode) { renderTiles(shown); renderRange(shown); }
 }
 
 function tile(label, value, note) {
@@ -230,6 +234,24 @@ function marketLinkTile(shown, key, label, span) {
   const value = pairs.length >= 10 && spread ? sum((a, b) => a * b) / spread : null; // fewer says nothing
   return tile(label, value === null ? "--" : value.toFixed(2).replace("-", "−"),
     value === null ? "Too few funds with returns" : `Correlation ${span}, ${plain(pairs.length)} funds. 0 is no link, 1 is perfect`);
+}
+
+// The average beat of the funds numbered from-to in the # column, as the table is sorted now.
+function renderRange(shown) {
+  const typed = ["#fundsRangeFrom", "#fundsRangeTo"].map((id) => Math.floor(Number($(id).value)) || 0);
+  const result = $("#fundsRangeResult");
+  if (!typed.some((value) => value > 0)) { result.innerHTML = ""; return; }
+  const [first, last] = [typed[0] > 0 ? typed[0] : 1, typed[1] > 0 ? typed[1] : shown.length].sort((a, b) => a - b);
+  const picked = shown.slice(first - 1, last);
+  const average = (key, label) => {
+    const beats = picked.map((fund) => fund[key]).filter(has);
+    if (!beats.length) return `${label} <span class="funds-aside">no returns</span>`;
+    const points = Math.round(beats.reduce((sum, beat) => sum + beat, 0) / beats.length * 10) / 10;
+    return `${label} ${beatText(points)} <span class="funds-aside">(${plain(beats.length)} of ${plain(picked.length)} funds)</span>`;
+  };
+  result.innerHTML = picked.length
+    ? `${average("since_after_versus", "Since start")} · ${average("ten_after_versus", "10 years")}`
+    : `<span class="funds-aside">The table has ${plain(shown.length)} funds</span>`;
 }
 
 function renderTiles(shown) {
@@ -322,6 +344,14 @@ async function load(runId) {
 
 $("#fundsBack").hidden = !fundCode;
 $("#fundsCoverageField").hidden = Boolean(fundCode);
+$("#fundsRangeField").hidden = Boolean(fundCode);
+[$("#fundsRangeFrom").value, $("#fundsRangeTo").value] = stored(RANGE_KEY, ["", ""]);
+for (const input of [$("#fundsRangeFrom"), $("#fundsRangeTo")]) {
+  input.addEventListener("input", () => {
+    store(RANGE_KEY, [$("#fundsRangeFrom").value, $("#fundsRangeTo").value]);
+    renderTable();
+  });
+}
 $("#fundsSearchLabel").textContent = fundCode ? "Search stocks" : "Search funds";
 $("#fundsSearchInput").placeholder = fundCode ? "Company, ticker or industry" : "Manager or firm";
 if (!fundCode) {
