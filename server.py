@@ -29,6 +29,7 @@ from pathlib import Path as _UiPrefsPath
 import ui_prefs
 import funds
 import sec_listings
+import shorten_conclusions
 _UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
 
 
@@ -4740,16 +4741,22 @@ def response_conclusion(text):
 
 
 def add_conclusions(run_id, rows):
-    """Adds each row's conclusion text (or None). Only these rows' responses are read."""
+    """Adds each row's conclusion text (or None): the short version made by shorten_conclusions.py when
+    there is one for this exact answer, else the full one. Only these rows' responses are read."""
     tickers = [row["ticker"] for row in rows if row.get("score") is not None]
     found = {}
     if tickers:
         with db_connect() as connection:
+            short = shorten_conclusions.short_conclusions(connection, run_id, tickers)
             for ticker, raw in connection.execute(
                 f"SELECT ticker, raw_response FROM scoring_results WHERE run_id = ? AND ticker IN ({','.join('?' * len(tickers))})",
                 (run_id, *tickers),
             ):
-                found[ticker] = response_conclusion(raw)
+                conclusion = response_conclusion(raw)
+                source, text = short.get(ticker, (None, None))
+                if conclusion and source == shorten_conclusions.source_hash(conclusion):
+                    conclusion = text
+                found[ticker] = conclusion
     for row in rows:
         row["conclusion"] = found.get(row["ticker"])
     return rows

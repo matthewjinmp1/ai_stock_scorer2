@@ -110,12 +110,24 @@ def parse_descriptions(content, tickers):
 
 
 def ask(batch, key, attempts=4):
-    prompt = PROMPT.format(companies="\n".join(f"{ticker}: {name}" for ticker, name in batch))
+    return ask_prompt(PROMPT.format(companies="\n".join(f"{ticker}: {name}" for ticker, name in batch)), key, attempts)
+
+
+spent = {"usd": 0.0}  # what the requests of this process cost, as OpenRouter reports it
+
+
+class DailyLimit(RuntimeError):
+    """OpenRouter's daily allowance of free-model requests is used up (it resets at midnight UTC)."""
+
+
+def ask_prompt(prompt, key, attempts=4, model=MODEL, **options):
+    """The model's reply to a prompt, waiting out rate limits and retrying dropped connections."""
     body = json.dumps({
-        "model": MODEL,
+        "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0,
         "max_tokens": 16000,
+        **options,
     }).encode()
     headers = {
         "Authorization": f"Bearer {key}",
@@ -130,13 +142,18 @@ def ask(batch, key, attempts=4):
                 payload = json.load(response)
             if payload.get("error"):
                 raise RuntimeError(payload["error"].get("message") or str(payload["error"]))
+            spent["usd"] += float((payload.get("usage") or {}).get("cost") or 0)
             return payload["choices"][0]["message"].get("content") or ""
         except urllib.error.HTTPError as exc:
-            if exc.code in (401, 402, 403) or attempt == attempts:
+            if exc.code == 429 and b"per-day" in exc.read():
+                raise DailyLimit("OpenRouter's free requests for today are used up") from exc
+            if exc.code in (401, 402, 403, 404) or attempt == attempts:
                 raise
             # 429: the free tier's per-minute limit; wait it out.
             time.sleep(60 if exc.code == 429 else 15 * attempt)
         # Dropped connections (reset, timeout, cut-off reply) and bad replies are retried.
+        except DailyLimit:
+            raise
         except (OSError, http.client.HTTPException, RuntimeError, KeyError, IndexError, json.JSONDecodeError):
             if attempt == attempts:
                 raise

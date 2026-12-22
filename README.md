@@ -262,6 +262,23 @@ which can be sorted and searched. To refresh by hand:
 ./fetch_industries_to_db.py
 ```
 
+### Short conclusions
+
+The Conclusion column can show a version of 50 words or fewer instead of the model's own (about
+100). Only the text in the table changes: the full answer, its original conclusion and the score
+stay as they were. Bare Claude Opus 5.6 sessions on the Claude plan write them, 20 conclusions per
+session and five sessions at a time; 100 take about 35 seconds and 2% of a Pro plan's 5-hour limit:
+
+```bash
+./shorten_conclusions.py RUN_ID --claude
+```
+
+Without `--claude` it uses a free OpenRouter model (`nvidia/nemotron-3-ultra-550b-a55b:free`), 10 per
+request. The texts are a little barer, and without OpenRouter credits the free models allow 50
+requests a day; when they run out it stops. A text that is too long, cut off or has a number the
+original lacks is asked for again. Either way it only does what is missing, so run it again after
+extending a run or scoring stocks again.
+
 ### Fund holdings
 
 The Funds page's holdings come from Dataroma: what each fund owned at the end of the last

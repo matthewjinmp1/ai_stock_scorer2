@@ -64,7 +64,9 @@ def call(url, body=None):
             time.sleep(2)
 
 
-def score(claude, model, effort, prompt, timeout):
+def ask(claude, model, effort, prompt, timeout):
+    """The reply of one bare session, as claude reports it. Raises Fatal for problems every other
+    prompt would hit too."""
     command = [claude, "-p", "--model", model, "--effort", effort, "--safe-mode", "--tools", "",
                "--system-prompt", SYSTEM_PROMPT, "--no-session-persistence", "--output-format", "json"]
     with tempfile.TemporaryDirectory() as folder:
@@ -80,6 +82,12 @@ def score(claude, model, effort, prompt, timeout):
     used = list(reply.get("modelUsage") or {})
     if used != [model]:
         raise Fatal(f"asked for {model} but the answer came from {', '.join(used) or 'an unknown model'}")
+    return {**reply, "result": text}
+
+
+def score(claude, model, effort, prompt, timeout):
+    reply = ask(claude, model, effort, prompt, timeout)
+    text = reply["result"]
     scores = [float(value) for value in SCORE.findall(text)]
     if not scores or scores[-1] > 100:
         raise RuntimeError("no score in the answer")
