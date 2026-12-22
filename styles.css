@@ -1229,5 +1229,8 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 a.metric-card { color: inherit; text-decoration: none; }
 a.metric-card:hover, a.metric-card:focus-visible { border-color: var(--accent); }
 .metric-card.thin-coverage strong { color: var(--muted); }
+.fund-return { color: var(--text); text-decoration: none; }
+.fund-return:hover { text-decoration: underline; }
+.fund-return.old { color: var(--muted); }
 .funds-aside { color: var(--muted); font-weight: 400; }
 .funds-no-logo { flex: 0 0 26px; }

@@ -1,8 +1,15 @@
 """Superinvestor funds scored with a run: each fund's holdings (saved by fetch_funds_to_db.py)
 matched to the run's scores, then averaged by how much of the fund each stock is. Stock indexes
-(saved by fetch_indexes_to_db.py) are scored the same way; their codes start with "^"."""
+(saved by fetch_indexes_to_db.py) are scored the same way; their codes start with "^".
+
+fund_returns.json holds each fund's published yearly returns, collected by hand with their sources."""
+import json
+from pathlib import Path
+
 import fetch_indexes_to_db
 from fetch_funds_to_db import BASE_URL, create_schema
+
+RETURNS_PATH = Path(__file__).with_name("fund_returns.json")
 
 # Share classes of one company. A run scores one class, so a fund holding the other still counts.
 SHARE_CLASSES = [
@@ -103,6 +110,15 @@ def _pick_run(runs, run_id):
     return default_run_id(runs)
 
 
+def fund_returns():
+    """{fund code: {"since_after", "since_before", "ten_after", "ten_before": figure}}, with only the
+    figures a fund has published. No file (or a broken one) just leaves the columns empty."""
+    try:
+        return json.loads(RETURNS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def _fund_facts(row):
     return {**dict(row), "url": f"{BASE_URL}/m/holdings.php?m={row['code']}"}
 
@@ -134,9 +150,13 @@ def fund_list(connection, run_id=None):
     run_id = _pick_run(runs, run_id)
     scores = run_scores(connection, run_id) if run_id else {}
     holdings = _holdings(connection)
+    returns = fund_returns()
     funds = []
     for row in connection.execute("SELECT * FROM funds ORDER BY name"):
-        funds.append({**_fund_facts(row), **score_holdings(holdings.get(row["code"], []), scores)})
+        funds.append({
+            **_fund_facts(row), "returns": returns.get(row["code"], {}),
+            **score_holdings(holdings.get(row["code"], []), scores),
+        })
     return {
         "run_id": run_id, "runs": runs, "funds": funds, "indexes": index_list(connection, scores),
         "market_score": weighted_average(list(scores.values())),

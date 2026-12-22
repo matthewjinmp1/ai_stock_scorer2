@@ -1,0 +1,1055 @@
+{
+ "HA": {
+  "since_after": {
+   "value": 12.7,
+   "start": "1991",
+   "end": "2026-09",
+   "of": "Oakmark Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=OAKMX"
+  },
+  "ten_after": {
+   "value": 13.1,
+   "end": "2026-09",
+   "of": "Oakmark Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=OAKMX"
+  }
+ },
+ "fairx": {
+  "since_after": {
+   "value": 9.8,
+   "start": "1999",
+   "end": "2026-09",
+   "of": "Fairholme Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=FAIRX"
+  },
+  "ten_after": {
+   "value": 9.8,
+   "end": "2026-09",
+   "of": "Fairholme Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=FAIRX"
+  }
+ },
+ "DAV": {
+  "since_after": {
+   "value": 11.7,
+   "start": "1969",
+   "end": "2026-09",
+   "of": "Davis New York Venture Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=NYVTX"
+  },
+  "ten_after": {
+   "value": 12.3,
+   "end": "2026-09",
+   "of": "Davis New York Venture Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=NYVTX"
+  },
+  "ten_before": {
+   "value": 13.3,
+   "end": "2026-09",
+   "of": "Davis Large Cap Value separate accounts",
+   "source": "https://davissma.com/documents/funds/DavisLCVSMAFallUpdate3Q26-1.pdf"
+  }
+ },
+ "DAC": {
+  "since_after": {
+   "value": 11.2,
+   "start": "1965",
+   "end": "2026-09",
+   "of": "Dodge & Cox Stock Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=DODGX"
+  },
+  "ten_after": {
+   "value": 12.3,
+   "end": "2026-09",
+   "of": "Dodge & Cox Stock Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=DODGX"
+  }
+ },
+ "FE": {
+  "since_after": {
+   "value": 11.4,
+   "start": "1970",
+   "end": "2026-09",
+   "of": "First Eagle Global Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SGENX"
+  },
+  "ten_after": {
+   "value": 9.6,
+   "end": "2026-09",
+   "of": "First Eagle Global Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SGENX"
+  }
+ },
+ "FPA": {
+  "since_after": {
+   "value": 10.2,
+   "start": "1993",
+   "end": "2026-09",
+   "of": "FPA Crescent Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=FPACX"
+  },
+  "ten_after": {
+   "value": 10.0,
+   "end": "2026-09",
+   "of": "FPA Crescent Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=FPACX"
+  }
+ },
+ "SSHFX": {
+  "since_after": {
+   "value": 10.9,
+   "start": "1985",
+   "end": "2026-09",
+   "of": "Sound Shore Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SSHFX"
+  },
+  "ten_after": {
+   "value": 10.9,
+   "end": "2026-09",
+   "of": "Sound Shore Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SSHFX"
+  }
+ },
+ "JIM": {
+  "since_after": {
+   "value": 9.3,
+   "start": "1992",
+   "end": "2026-09",
+   "of": "Jensen Quality Growth Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=JENSX"
+  },
+  "ten_after": {
+   "value": 11.2,
+   "end": "2026-09",
+   "of": "Jensen Quality Growth Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=JENSX"
+  },
+  "since_before": {
+   "value": 10.4,
+   "start": "1994",
+   "end": "2026-09",
+   "of": "Jensen Quality Growth separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/jma-1.pdf"
+  },
+  "ten_before": {
+   "value": 12.1,
+   "end": "2026-09",
+   "of": "Jensen Quality Growth separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/jma-1.pdf"
+  }
+ },
+ "MPF": {
+  "since_after": {
+   "value": 11.5,
+   "start": "1958",
+   "end": "2026-09",
+   "of": "Mairs & Power Growth Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MPGFX"
+  },
+  "ten_after": {
+   "value": 12.8,
+   "end": "2026-09",
+   "of": "Mairs & Power Growth Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MPGFX"
+  }
+ },
+ "SE": {
+  "since_after": {
+   "value": 8.9,
+   "start": "1987",
+   "end": "2026-09",
+   "of": "Longleaf Partners Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=LLPFX"
+  },
+  "ten_after": {
+   "value": 4.6,
+   "end": "2026-09",
+   "of": "Longleaf Partners Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=LLPFX"
+  }
+ },
+ "MUHL": {
+  "since_after": {
+   "value": 9.5,
+   "start": "1988",
+   "end": "2026-09",
+   "of": "Muhlenkamp Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MUHLX"
+  },
+  "ten_after": {
+   "value": 11.8,
+   "end": "2026-09",
+   "of": "Muhlenkamp Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MUHLX"
+  }
+ },
+ "CAU": {
+  "since_after": {
+   "value": 8.2,
+   "start": "2001",
+   "end": "2026-09",
+   "of": "Causeway International Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=CIVIX"
+  },
+  "ten_after": {
+   "value": 9.9,
+   "end": "2026-09",
+   "of": "Causeway International Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=CIVIX"
+  },
+  "since_before": {
+   "value": 10.2,
+   "start": "2008",
+   "end": "2026-09",
+   "of": "Causeway International Value ADR accounts",
+   "source": "https://www.morganstanley.com/wealth-investmentsolutions/pdfs/uma/cao-1.pdf"
+  },
+  "ten_before": {
+   "value": 10.4,
+   "end": "2026-09",
+   "of": "Causeway International Value ADR accounts",
+   "source": "https://www.morganstanley.com/wealth-investmentsolutions/pdfs/uma/cao-1.pdf"
+  }
+ },
+ "TA": {
+  "since_after": {
+   "value": 11.2,
+   "start": "1990",
+   "end": "2026-09",
+   "of": "Third Avenue Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TAVFX"
+  },
+  "ten_after": {
+   "value": 12.0,
+   "end": "2026-09",
+   "of": "Third Avenue Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TAVFX"
+  }
+ },
+ "T": {
+  "since_after": {
+   "value": 9.9,
+   "start": "1990",
+   "end": "2026-09",
+   "of": "Torray Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TORYX"
+  },
+  "ten_after": {
+   "value": 9.7,
+   "end": "2026-09",
+   "of": "Torray Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TORYX"
+  }
+ },
+ "TB": {
+  "since_after": {
+   "value": 8.9,
+   "start": "1993",
+   "end": "2026-09",
+   "of": "Tweedy, Browne International Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TBGVX"
+  },
+  "ten_after": {
+   "value": 7.9,
+   "end": "2026-09",
+   "of": "Tweedy, Browne International Value Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=TBGVX"
+  }
+ },
+ "WIM": {
+  "since_after": {
+   "value": 10.0,
+   "start": "1986",
+   "end": "2026-09",
+   "of": "Weitz Large Cap Equity Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=WVALX"
+  },
+  "ten_after": {
+   "value": 9.7,
+   "end": "2026-09",
+   "of": "Weitz Large Cap Equity Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=WVALX"
+  }
+ },
+ "YAM": {
+  "since_after": {
+   "value": 10.7,
+   "start": "1992",
+   "end": "2026-09",
+   "of": "AMG Yacktman Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=YACKX"
+  },
+  "ten_after": {
+   "value": 12.2,
+   "end": "2026-09",
+   "of": "AMG Yacktman Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=YACKX"
+  }
+ },
+ "AC": {
+  "since_after": {
+   "value": 12.4,
+   "start": "2009",
+   "end": "2026-09",
+   "of": "Akre Focus Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=AKRE"
+  },
+  "ten_after": {
+   "value": 10.4,
+   "end": "2026-09",
+   "of": "Akre Focus Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=AKRE"
+  }
+ },
+ "RC": {
+  "since_after": {
+   "value": 13.1,
+   "start": "1970",
+   "end": "2026-09",
+   "of": "Sequoia Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SEQ"
+  },
+  "ten_after": {
+   "value": 11.4,
+   "end": "2026-09",
+   "of": "Sequoia Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=SEQ"
+  }
+ },
+ "MAVFX": {
+  "since_after": {
+   "value": 9.2,
+   "start": "1996",
+   "end": "2026-09",
+   "of": "Matrix Advisors Value Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MAVF"
+  },
+  "ten_after": {
+   "value": 13.0,
+   "end": "2026-09",
+   "of": "Matrix Advisors Value Fund (now an ETF)",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=MAVF"
+  }
+ },
+ "LMM": {
+  "since_after": {
+   "value": 6.4,
+   "start": "2014",
+   "end": "2026-09",
+   "of": "Miller Income Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=LMCJX"
+  },
+  "ten_after": {
+   "value": 8.8,
+   "end": "2026-09",
+   "of": "Miller Income Fund",
+   "source": "https://www.schwab.wallst.com/Prospect/Research/mutualfunds/performance.asp?symbol=LMCJX"
+  }
+ },
+ "pcm": {
+  "since_before": {
+   "value": 13.7,
+   "start": "1989",
+   "end": "2026-09",
+   "of": "Polen Focus Growth composite",
+   "source": "https://www.polencapital.com/smas/focus-growth-sma"
+  },
+  "since_after": {
+   "value": 12.8,
+   "start": "1989",
+   "end": "2026-09",
+   "of": "Polen Focus Growth composite",
+   "source": "https://www.polencapital.com/smas/focus-growth-sma"
+  },
+  "ten_before": {
+   "value": 12.3,
+   "end": "2026-09",
+   "of": "Polen Focus Growth composite",
+   "source": "https://www.polencapital.com/smas/focus-growth-sma"
+  },
+  "ten_after": {
+   "value": 11.6,
+   "end": "2026-09",
+   "of": "Polen Focus Growth composite",
+   "source": "https://www.polencapital.com/smas/focus-growth-sma"
+  }
+ },
+ "VVP": {
+  "since_before": {
+   "value": 10.0,
+   "start": "2007",
+   "end": "2026-09",
+   "of": "Vulcan Large Cap composite",
+   "source": "https://vulcanvaluepartners.com/strategies/large-cap/managed-account/"
+  },
+  "since_after": {
+   "value": 9.3,
+   "start": "2007",
+   "end": "2026-09",
+   "of": "Vulcan Large Cap composite",
+   "source": "https://vulcanvaluepartners.com/strategies/large-cap/managed-account/"
+  },
+  "ten_before": {
+   "value": 10.5,
+   "end": "2026-09",
+   "of": "Vulcan Large Cap composite",
+   "source": "https://vulcanvaluepartners.com/strategies/large-cap/managed-account/"
+  },
+  "ten_after": {
+   "value": 9.9,
+   "end": "2026-09",
+   "of": "Vulcan Large Cap composite",
+   "source": "https://vulcanvaluepartners.com/strategies/large-cap/managed-account/"
+  }
+ },
+ "PIM": {
+  "since_before": {
+   "value": 10.6,
+   "start": "1996",
+   "end": "2026-09",
+   "of": "Pzena Focused Value composite",
+   "source": "https://www.pzena.com/wp-content/uploads/2026/10/pzenanewsletter-3q26-distribution.pdf"
+  },
+  "since_after": {
+   "value": 9.5,
+   "start": "1996",
+   "end": "2026-09",
+   "of": "Pzena Focused Value composite",
+   "source": "https://www.pzena.com/wp-content/uploads/2026/10/pzenanewsletter-3q26-distribution.pdf"
+  },
+  "ten_before": {
+   "value": 10.5,
+   "end": "2026-09",
+   "of": "Pzena Focused Value composite",
+   "source": "https://www.pzena.com/wp-content/uploads/2026/10/pzenanewsletter-3q26-distribution.pdf"
+  },
+  "ten_after": {
+   "value": 9.4,
+   "end": "2026-09",
+   "of": "Pzena Focused Value composite",
+   "source": "https://www.pzena.com/wp-content/uploads/2026/10/pzenanewsletter-3q26-distribution.pdf"
+  }
+ },
+ "AI": {
+  "since_before": {
+   "value": 9.9,
+   "start": "2000",
+   "end": "2026-09",
+   "of": "Ariel Small/Mid Cap Value composite",
+   "source": "https://www.arielinvestments.com/wp-content/uploads/2026/10/SMID_Brief_QTD_3Q26.pdf"
+  },
+  "since_after": {
+   "value": 9.1,
+   "start": "2000",
+   "end": "2026-09",
+   "of": "Ariel Small/Mid Cap Value composite",
+   "source": "https://www.arielinvestments.com/wp-content/uploads/2026/10/SMID_Brief_QTD_3Q26.pdf"
+  },
+  "ten_before": {
+   "value": 11.2,
+   "end": "2026-09",
+   "of": "Ariel Small/Mid Cap Value composite",
+   "source": "https://www.arielinvestments.com/wp-content/uploads/2026/10/SMID_Brief_QTD_3Q26.pdf"
+  },
+  "ten_after": {
+   "value": 10.7,
+   "end": "2026-09",
+   "of": "Ariel Small/Mid Cap Value composite",
+   "source": "https://www.arielinvestments.com/wp-content/uploads/2026/10/SMID_Brief_QTD_3Q26.pdf"
+  }
+ },
+ "HCM": {
+  "since_before": {
+   "value": 12.8,
+   "start": "1996",
+   "end": "2026-03",
+   "of": "Hillman Advantage Value composite",
+   "source": "https://hillmancapital.com/assets/pdfs/Ad_strat.pdf"
+  },
+  "since_after": {
+   "value": 11.9,
+   "start": "1996",
+   "end": "2026-03",
+   "of": "Hillman Advantage Value composite",
+   "source": "https://hillmancapital.com/assets/pdfs/Ad_strat.pdf"
+  },
+  "ten_before": {
+   "value": 13.4,
+   "end": "2026-03",
+   "of": "Hillman Advantage Value composite",
+   "source": "https://hillmancapital.com/assets/pdfs/Ad_strat.pdf"
+  },
+  "ten_after": {
+   "value": 12.3,
+   "end": "2026-03",
+   "of": "Hillman Advantage Value composite",
+   "source": "https://hillmancapital.com/assets/pdfs/Ad_strat.pdf"
+  }
+ },
+ "PTNT": {
+  "since_before": {
+   "value": 9.5,
+   "start": "2006",
+   "end": "2025-12",
+   "of": "Patient Opportunity Equity composite",
+   "source": "https://www.patientcapitalmanagement.com/documents/FG/patient_capital/docs/653431_2026-06-PCM_Composite_Disclosures.pdf"
+  },
+  "since_after": {
+   "value": 8.4,
+   "start": "2006",
+   "end": "2025-12",
+   "of": "Patient Opportunity Equity composite",
+   "source": "https://www.patientcapitalmanagement.com/documents/FG/patient_capital/docs/653431_2026-06-PCM_Composite_Disclosures.pdf"
+  },
+  "ten_before": {
+   "value": 12.5,
+   "end": "2025-12",
+   "of": "Patient Opportunity Equity composite",
+   "source": "https://www.patientcapitalmanagement.com/documents/FG/patient_capital/docs/653431_2026-06-PCM_Composite_Disclosures.pdf"
+  },
+  "ten_after": {
+   "value": 11.4,
+   "end": "2025-12",
+   "of": "Patient Opportunity Equity composite",
+   "source": "https://www.patientcapitalmanagement.com/documents/FG/patient_capital/docs/653431_2026-06-PCM_Composite_Disclosures.pdf"
+  }
+ },
+ "SA": {
+  "since_before": {
+   "value": 10.8,
+   "start": "1999",
+   "end": "2025-12",
+   "of": "Semper Augustus composite, cash included",
+   "source": "https://static.fmgsuite.com/media/documents/7c13e1b2-1daa-4621-b926-1bff480a67f9.pdf"
+  },
+  "since_after": {
+   "value": 9.8,
+   "start": "1999",
+   "end": "2025-12",
+   "of": "Semper Augustus composite, cash included",
+   "source": "https://static.fmgsuite.com/media/documents/7c13e1b2-1daa-4621-b926-1bff480a67f9.pdf"
+  },
+  "ten_before": {
+   "value": 14.9,
+   "end": "2025-12",
+   "of": "Semper Augustus composite, cash included",
+   "source": "https://static.fmgsuite.com/media/documents/7c13e1b2-1daa-4621-b926-1bff480a67f9.pdf",
+   "note": "Worked out from the yearly returns."
+  },
+  "ten_after": {
+   "value": 14.0,
+   "end": "2025-12",
+   "of": "Semper Augustus composite, cash included",
+   "source": "https://static.fmgsuite.com/media/documents/7c13e1b2-1daa-4621-b926-1bff480a67f9.pdf",
+   "note": "Worked out from the yearly returns."
+  }
+ },
+ "WP": {
+  "since_before": {
+   "value": 13.0,
+   "start": "1992",
+   "end": "2025-03",
+   "of": "Wedgewood Large Cap Focused Growth composite",
+   "source": "https://wedgewoodpartners.com/wp-content/uploads/2025/04/WW_FS_LCG_4pg.pdf",
+   "note": "Worked out from the fact sheet's growth of $100,000."
+  },
+  "since_after": {
+   "value": 11.9,
+   "start": "1992",
+   "end": "2025-03",
+   "of": "Wedgewood Large Cap Focused Growth composite",
+   "source": "https://wedgewoodpartners.com/wp-content/uploads/2025/04/WW_FS_LCG_4pg.pdf",
+   "note": "Worked out from the fact sheet's growth of $100,000."
+  },
+  "ten_after": {
+   "value": 14.0,
+   "end": "2026-09",
+   "of": "Wedgewood Large Cap Focused Growth composite",
+   "source": "https://wedgewoodpartners.com/wp-content/uploads/2026/10/Wedgewood-Partners-Third-Quarter-2026-Client-Letter-Bad-Moon-Rising-2.pdf"
+  }
+ },
+ "TCA": {
+  "since_before": {
+   "value": 21.0,
+   "start": "1998",
+   "end": "2025-09",
+   "of": "Turtle Creek strategy",
+   "source": "https://greekvalueinvestingcentre.com/wp-content/uploads/2025/10/05.-Turtle-Creek-Asset-Management-A-Better-Kind-of-Private-Equity-2025-European-Value-Conference-Lisbon-2.pdf",
+   "currency": "CAD"
+  },
+  "since_after": {
+   "value": 19.3,
+   "start": "1998",
+   "end": "2024-12",
+   "of": "Turtle Creek Equity Fund",
+   "source": "https://www.turtlecreek.ca/wp-content/uploads/2025/04/Turtle-Creek-2024-Annual-Letter.pdf",
+   "currency": "CAD",
+   "note": "Worked out from $1 growing to $101."
+  },
+  "ten_after": {
+   "value": 8.9,
+   "end": "2024-12",
+   "of": "Turtle Creek Equity Fund",
+   "source": "https://www.turtlecreek.ca/wp-content/uploads/2025/04/Turtle-Creek-2024-Annual-Letter.pdf",
+   "currency": "CAD"
+  }
+ },
+ "GC": {
+  "since_before": {
+   "value": 14.7,
+   "start": "1993",
+   "end": "2025-12",
+   "of": "Rochon Global Portfolio, the model for client accounts",
+   "source": "https://givernycapital.com/wp-content/uploads/2026/03/giverny-capital-annual-letter-2025-1.pdf",
+   "currency": "CAD"
+  },
+  "ten_before": {
+   "value": 11.4,
+   "end": "2025-12",
+   "of": "Rochon Global Portfolio, the model for client accounts",
+   "source": "https://givernycapital.com/wp-content/uploads/2026/03/giverny-capital-annual-letter-2025-1.pdf",
+   "currency": "CAD",
+   "note": "Worked out from the yearly returns."
+  }
+ },
+ "psc": {
+  "since_after": {
+   "value": 15.6,
+   "start": "2004",
+   "end": "2026-08",
+   "of": "Pershing Square, L.P. then Pershing Square Holdings",
+   "source": "https://assets.pershingsquareholdings.com/wp-content/uploads/2026/08/13002306/Pershing-Square-Holdings-Ltd.-June-2026-Interim.pdf"
+  },
+  "ten_after": {
+   "value": 15.8,
+   "end": "2025-12",
+   "of": "Pershing Square Holdings",
+   "source": "https://assets.pershingsquareholdings.com/wp-content/uploads/2026/08/13002306/Pershing-Square-Holdings-Ltd.-June-2026-Interim.pdf",
+   "note": "Worked out from the yearly returns."
+  }
+ },
+ "GR": {
+  "since_after": {
+   "value": 11.5,
+   "start": "1990",
+   "end": "2025-09",
+   "of": "Semper Vic Partners, L.P.",
+   "source": "https://bsdpdfapi-production.up.railway.app/letters/file/2c7594d4-6c8b-431c-9822-d5fbd87406b2/"
+  },
+  "ten_after": {
+   "value": 7.9,
+   "end": "2024-12",
+   "of": "Semper Vic Partners, L.P.",
+   "source": "https://bsdpdfapi-production.up.railway.app/letters/file/2c7594d4-6c8b-431c-9822-d5fbd87406b2/",
+   "note": "Worked out from the yearly returns."
+  }
+ },
+ "tp": {
+  "since_after": {
+   "value": 12.8,
+   "start": "1996",
+   "end": "2026-09",
+   "of": "Third Point Offshore Fund",
+   "source": "https://assets-malibu-life.s3.us-west-2.amazonaws.com/system/uploads/fae/file/asset/1760/Third_Point_Q3_2026_Investor_Letter_MLHL.pdf"
+  }
+ },
+ "FS": {
+  "since_after": {
+   "value": 13.5,
+   "start": "2011",
+   "end": "2026-11",
+   "of": "Fundsmith Equity Fund (Luxembourg)",
+   "source": "https://www.fundsmith.eu/media/thhc2yxo/2026-11-fefs-fund-facts.pdf",
+   "currency": "EUR"
+  },
+  "ten_after": {
+   "value": 10.0,
+   "end": "2026-11",
+   "of": "Fundsmith Equity Fund (Luxembourg)",
+   "source": "https://www.fundsmith.eu/media/thhc2yxo/2026-11-fefs-fund-facts.pdf",
+   "currency": "EUR",
+   "note": "Worked out from the 10-year total of 159.6%."
+  }
+ },
+ "ca": {
+  "since_after": {
+   "value": 9.8,
+   "start": "1986",
+   "end": "2026-11",
+   "of": "Chou Associates Fund",
+   "source": "http://idata.fundata.com/MutualFunds/FundSnapshot.aspx?IID=293",
+   "currency": "CAD"
+  },
+  "ten_after": {
+   "value": 8.1,
+   "end": "2026-11",
+   "of": "Chou Associates Fund",
+   "source": "http://idata.fundata.com/MutualFunds/FundSnapshot.aspx?IID=293",
+   "currency": "CAD"
+  }
+ },
+ "LT": {
+  "since_after": {
+   "value": 12.4,
+   "start": "2011",
+   "end": "2025-08",
+   "of": "Lindsell Train Global Equity Fund",
+   "source": "https://quoteddata.com/research/lindsell-train-investment-trust-durability-in-times-of-volatility-mc/",
+   "currency": "GBP"
+  },
+  "ten_after": {
+   "value": 10.8,
+   "end": "2025-08",
+   "of": "Lindsell Train Global Equity Fund",
+   "source": "https://quoteddata.com/research/lindsell-train-investment-trust-durability-in-times-of-volatility-mc/",
+   "currency": "GBP"
+  }
+ },
+ "BRK": {
+  "since_after": {
+   "value": 19.7,
+   "start": "1965",
+   "end": "2025-12",
+   "of": "Berkshire's share price",
+   "source": "https://www.berkshirehathaway.com/letters/2025ltr.pdf"
+  },
+  "ten_after": {
+   "value": 13.2,
+   "end": "2026-09",
+   "of": "Berkshire's share price",
+   "source": "https://finance.yahoo.com/quote/BRK-A/history/",
+   "note": "Worked out from the share price."
+  }
+ },
+ "FFH": {
+  "since_after": {
+   "value": 19.5,
+   "start": "1985",
+   "end": "2025-12",
+   "of": "Fairfax's share price, dividends included",
+   "source": "https://www.fairfax.ca/wp-content/uploads/2026/03/FFH_Fairfax-Financials-Shareholders-Letter-2025-with-attachments-092704.pdf"
+  },
+  "ten_after": {
+   "value": 13.2,
+   "end": "2026-09",
+   "of": "Fairfax's share price, dividends included",
+   "source": "https://finance.yahoo.com/quote/FFH.TO/history/",
+   "currency": "CAD",
+   "note": "Worked out from the share price."
+  }
+ },
+ "MKL": {
+  "ten_before": {
+   "value": 13.5,
+   "end": "2025-12",
+   "of": "Markel's own stock portfolio",
+   "source": "https://content.markel.com/api/public/content/mkl-group-10-k-form"
+  }
+ },
+ "GLRE": {
+  "since_after": {
+   "value": 12.7,
+   "start": "1996",
+   "end": "2025-12",
+   "of": "Greenlight Capital partnerships",
+   "source": "https://hedgefundalpha.com/investor-letters/david-einhorn-greenlight-capital-q4-2025-letter/"
+  }
+ },
+ "tci": {
+  "since_after": {
+   "value": 17.0,
+   "start": "2004",
+   "end": "2025-03",
+   "of": "The Children's Investment Fund",
+   "source": "https://hedgefundalpha.com/investor-letters/sir-christopher-hohn-tci-2025/"
+  }
+ },
+ "RVC": {
+  "since_after": {
+   "value": 16.4,
+   "start": "2008",
+   "end": "2025-12",
+   "of": "Business Owner Fund",
+   "source": "https://alphafile.substack.com/p/rv-capital-the-business-owner",
+   "currency": "EUR"
+  }
+ },
+ "aq": {
+  "since_after": {
+   "value": 9.4,
+   "start": "1997",
+   "end": "2025-12",
+   "of": "Aquamarine Fund",
+   "source": "https://www.opalesque.com/713551/Guy_Spier_winds_down_Aquamarine_Fund_after_28355.html"
+  }
+ },
+ "PI": {
+  "since_after": {
+   "value": 12.7,
+   "start": "1999",
+   "end": "2026-09",
+   "of": "Pabrai Investment Fund 1, later 2",
+   "source": "https://alphafile.substack.com/p/mohnish-pabrai-the-cloner-part-4"
+  }
+ },
+ "OCL": {
+  "since_after": {
+   "value": 12.7,
+   "start": "2004",
+   "end": "2021-12",
+   "of": "Oakcliff Capital Partners",
+   "source": "https://www.theinvestorspodcast.com/episodes/beating-the-sp500-since-2004-w-bryan-lawrence/",
+   "note": "Worked out from a 718% total return."
+  },
+  "since_before": {
+   "value": 17.0,
+   "start": "2004",
+   "end": "2020",
+   "of": "Oakcliff Capital Partners",
+   "source": "https://moiglobal.com/bryan-lawrence-oakcliff-capital/?pdf=78261",
+   "note": "The interview does not give an exact end date."
+  }
+ },
+ "BAUPOST": {
+  "since_after": {
+   "value": 16.5,
+   "start": "1983",
+   "end": "2008-12",
+   "of": "Baupost Limited Partnership",
+   "source": "https://www.gurufocus.com/news/57087/seth-klarman-returns-oid"
+  }
+ },
+ "CAS": {
+  "since_after": {
+   "value": 23.5,
+   "start": "2012",
+   "end": "2024-09",
+   "of": "CAS Investment Partners",
+   "source": "https://www.institutionalinvestor.com/article/2ds70pq5lc2tyi6m40q2o/hedge-funds/cliff-sosins-hedge-fund-can-mostly-thank-this-one-stock",
+   "fees_unstated": true
+  }
+ },
+ "oa": {
+  "since_after": {
+   "value": 12.4,
+   "start": "1991",
+   "end": "2018-07",
+   "of": "Omega Advisors' main fund",
+   "source": "https://signal2forex.com/2018/07/24/leon-cooperman-on-why-alphabet-is-the-biggest-position-in-his-hedge-fund/"
+  }
+ },
+ "VA": {
+  "since_after": {
+   "value": 14.1,
+   "start": "2000",
+   "end": "2019-12",
+   "of": "ValueAct Capital",
+   "source": "https://www.gurufocus.com/news/1289690/valueact-capitals-14-pa-return-and-top-investment-holdings",
+   "fees_unstated": true
+  }
+ },
+ "abc": {
+  "since_after": {
+   "value": 15.0,
+   "start": "1999",
+   "end": "2014-06",
+   "of": "Abrams Capital's main funds",
+   "source": "http://pensionpulse.blogspot.com/2014/06/one-man-wealth-machine.html",
+   "fees_unstated": true
+  }
+ },
+ "AM": {
+  "since_after": {
+   "value": 25.0,
+   "start": "1993",
+   "end": "2019",
+   "of": "Appaloosa Management",
+   "source": "https://factrail.ai/organizations/appaloosa-management",
+   "note": "Sources give 2018 or 2019 as the end."
+  },
+  "since_before": {
+   "value": 28.0,
+   "start": "1993",
+   "of": "Appaloosa Management",
+   "source": "https://www.fool.com/investing/2026/03/03/billionaire-david-tepper-eliminated-nearly-all-of/",
+   "note": "Reported in March 2026 with no end date."
+  }
+ },
+ "TGM": {
+  "since_after": {
+   "value": 21.0,
+   "start": "2001",
+   "end": "2020-12",
+   "of": "Tiger Global's long-short fund",
+   "source": "https://www.latestnigeriannews.com/p/340898/josbauchigombe-330kv-transmission-line-to-experience-power-disruption-official.html",
+   "note": "A repost of a Business Insider report."
+  },
+  "since_before": {
+   "value": 26.0,
+   "start": "2001",
+   "end": "2020-12",
+   "of": "Tiger Global's long-short fund",
+   "source": "https://www.latestnigeriannews.com/p/340898/josbauchigombe-330kv-transmission-line-to-experience-power-disruption-official.html",
+   "note": "A repost of a Business Insider report."
+  }
+ },
+ "mc": {
+  "since_after": {
+   "value": 13.0,
+   "start": "1995",
+   "end": "2014-12",
+   "of": "Maverick Capital",
+   "source": "https://en.wikipedia.org/wiki/Maverick_Capital",
+   "fees_unstated": true
+  }
+ },
+ "EC": {
+  "since_after": {
+   "value": 21.0,
+   "start": "1994",
+   "end": "2007-06",
+   "of": "Egerton Capital's early funds",
+   "source": "https://capitalideasonline.com/wordpress/reasoned-and-unrattled/",
+   "note": "Seen only in a search excerpt; the page itself could not be checked."
+  }
+ },
+ "CCM": {
+  "since_after": {
+   "value": 16.0,
+   "start": "2009",
+   "end": "2016",
+   "of": "Brave Warrior",
+   "source": "https://moneyweek.com/457887/glenn-greenberg-the-worlds-greatest-investors",
+   "fees_unstated": true
+  }
+ },
+ "HC": {
+  "since_after": {
+   "value": 26.4,
+   "start": "1998",
+   "end": "2010",
+   "of": "Himalaya Capital",
+   "source": "https://en.wikipedia.org/wiki/Himalaya_Capital",
+   "fees_unstated": true
+  }
+ },
+ "DA": {
+  "since_after": {
+   "value": 12.0,
+   "start": "2014",
+   "end": "2018-09",
+   "of": "Dorsey Global Moat composite",
+   "source": "https://hedgefundalpha.com/investor-letters/22-cagr-returns-for-dorsey-over-past-three-years-pat-explains-why-we-ban-stock-charts-letter/"
+  }
+ },
+ "ABI": {
+  "since_after": {
+   "value": 10.3,
+   "end": "2008-12",
+   "of": "Abrams Bison Investments",
+   "source": "https://www.insidermonkey.com/blog/abrams-bison-investments-investor-letters-668169/"
+  }
+ },
+ "AIM": {
+  "since_after": {
+   "value": 16.1,
+   "start": "1992",
+   "end": "2017-12",
+   "of": "Atlantic's Cambrian Fund",
+   "source": "https://acquirersmultiple.com/2018/08/alexander-roepers-why-disciplined-investing-trumps-big-headlines/"
+  }
+ },
+ "VAN": {
+  "since_after": {
+   "value": 15.6,
+   "start": "1974",
+   "end": "2005",
+   "of": "Century Management client accounts",
+   "source": "http://www.aimproductions.com/CM/library.html",
+   "note": "Undated. The firm says 31+ years, which ends about 2005."
+  },
+  "since_before": {
+   "value": 17.1,
+   "start": "1974",
+   "end": "2005",
+   "of": "Century Management client accounts",
+   "source": "http://www.aimproductions.com/CM/library.html",
+   "note": "Undated. The firm says 31+ years, which ends about 2005."
+  }
+ },
+ "ic": {
+  "since_before": {
+   "value": 6.2,
+   "start": "2004",
+   "end": "2017-12",
+   "of": "Icahn's investment funds",
+   "source": "https://stockanalysis.com/stocks/iep/transcripts/94502-q4-2017/"
+  }
+ },
+ "GLC": {
+  "since_after": {
+   "value": 17.3,
+   "start": "2006",
+   "end": "2021-06",
+   "of": "Greenlea Lane Capital Partners",
+   "source": "https://alphafile.substack.com/p/greenlea-lane-the-anti-firm"
+  }
+ },
+ "DS": {
+  "since_after": {
+   "value": 15.3,
+   "start": "1980",
+   "end": "2010-09",
+   "of": "Donald Smith & Co.",
+   "source": "https://greenbackd.com/2010/10/29/donald-g-smith-in-the-fall-2010-graham-and-doddsville-newsletter/",
+   "fees_unstated": true
+  }
+ },
+ "PC": {
+  "since_after": {
+   "value": 14.5,
+   "start": "2004",
+   "end": "2011-09",
+   "of": "Punch Card Capital, L.P.",
+   "source": "https://taovalue.net/wp-content/uploads/2015/12/interview-with-norbert-lou-santagels-review.pdf"
+  }
+ },
+ "ENG": {
+  "since_after": {
+   "value": 7.1,
+   "start": "2012",
+   "end": "2016-05",
+   "of": "Engaged Capital",
+   "source": "https://www.insidermonkey.com/blog/engaged-capitals-latest-moves-750830/",
+   "fees_unstated": true
+  }
+ },
+ "GA": {
+  "since_before": {
+   "value": 19.0,
+   "start": "1988",
+   "end": "2017-12",
+   "of": "Greenhaven client accounts",
+   "source": "https://www.cnbcevents.com/speakers/edgar-ed-wachenheim-iii/"
+  }
+ },
+ "AP": {
+  "since_after": {
+   "value": 15.3,
+   "start": "2015",
+   "end": "2023-12",
+   "of": "BBH AltaRock fund",
+   "source": "https://newsletter.oldwell-labs.com/p/owl-s-low-turnover-club",
+   "fees_unstated": true
+  }
+ },
+ "VFC": {
+  "since_after": {
+   "value": 14.2,
+   "start": "2007",
+   "end": "2019-10",
+   "of": "Valley Forge Capital",
+   "source": "https://valueinvestorinsight.com/Content_Free/investor-insight-standing-out-october-2019.aspx"
+  }
+ }
+}

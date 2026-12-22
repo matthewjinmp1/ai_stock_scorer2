@@ -275,6 +275,21 @@ republishing it. To refresh by hand:
 ./fetch_funds_to_db.py
 ```
 
+### Fund returns
+
+The return columns on the Funds page come from `fund_returns.json`, collected by hand in December
+2026: 69 of the 83 funds have published something. Each figure is a yearly average with what it
+covers, its period and its source, and clicking it opens the source. They are not all alike:
+
+- Mutual funds are after fees, to the end of September 2026, from Schwab's fund pages. Before-fee
+  figures come from the same firm's separate accounts, which can differ a little from the fund.
+- Hedge funds publish little, so many figures are old or second-hand. Old ones are grey with their
+  years, and "fees not stated" marks a source that does not say. These sit in the After Fees columns.
+- Berkshire and Fairfax are share price returns, as shareholders pay no fund fee.
+- Returns are in dollars unless a currency is shown.
+
+Nothing refreshes them. To update one, edit the file.
+
 ### Index members
 
 The members and weights of the S&P 500, 400 and 600 and the Russell 2000 come from the holdings

@@ -131,6 +131,30 @@ class FundScoresTest(ServerTestCase):
         self.assertIsNone(fund["score"])
         self.assertEqual(fund["scored_share"], 0)
 
+    def test_published_returns_are_listed_with_their_fund(self):
+        run_id = self.make_run({"AAA": 80})
+        self.save_fund("BRK", "Berkshire", [("AAA", 100)])
+        self.save_fund("NONE", "Nothing Published", [("AAA", 100)])
+        with server.db_connect() as connection:
+            listed = {fund["code"]: fund for fund in funds.fund_list(connection, run_id)["funds"]}
+        self.assertEqual(listed["BRK"]["returns"]["since_after"]["value"], 19.7)
+        self.assertEqual(listed["NONE"]["returns"], {})
+
+    def test_the_returns_file_is_complete(self):
+        returns = funds.fund_returns()
+        self.assertGreater(len(returns), 60)
+        for code, figures in returns.items():
+            self.assertLessEqual(set(figures), {"since_after", "since_before", "ten_after", "ten_before"}, code)
+            for kind, figure in figures.items():
+                with self.subTest(code=code, kind=kind):
+                    self.assertTrue(0 < figure["value"] < 30)
+                    self.assertTrue(figure["of"] and figure["source"].startswith("http"))
+                    self.assertRegex(figure.get("end", "2026"), r"^\d{4}(-(0[1-9]|1[0-2]))?$")
+            for start in ("since", "ten"):  # fees can only lower a return of the same thing
+                after, before = figures.get(f"{start}_after"), figures.get(f"{start}_before")
+                if after and before and (after["of"], after.get("start"), after.get("end")) == (before["of"], before.get("start"), before.get("end")):
+                    self.assertLess(after["value"], before["value"], code)
+
     def test_the_default_run_is_the_newest_big_one(self):
         self.assertEqual(funds.default_run_id([{"id": 3, "scored": 1}, {"id": 2, "scored": 60}, {"id": 1, "scored": 100}]), 2)
         self.assertIsNone(funds.default_run_id([]))

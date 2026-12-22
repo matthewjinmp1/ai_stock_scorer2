@@ -53,12 +53,43 @@ function stockCell(stock) {
   return `${escapeHtml(stock.ticker)} <span class="funds-aside">${has(stock.score) ? plain(stock.score) : "not scored"}</span>`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthYear = (date) => date.length > 4 ? `${MONTHS[Number(date.slice(5)) - 1]} ${date.slice(0, 4)}` : date;
+// Over a year and a half behind is an old record, so the figure is greyed.
+const isOld = (end) => !end || new Date(end.length > 4 ? `${end}-28` : `${end}-12-28`) < Date.now() - 1.5 * 365.25 * 86400e3;
+
+// One published return: the figure links to its source, and the period sits beside it.
+function returnCell(figure, sinceStart) {
+  if (!figure) return "--";
+  const old = isOld(figure.end);
+  const endYear = figure.end?.slice(0, 4);
+  const period = sinceStart
+    ? figure.start ? (old && endYear ? `${figure.start}–${endYear}` : `since ${figure.start}`) : `to ${endYear}`
+    : `to ${monthYear(figure.end)}`;
+  const aside = [period, figure.currency, figure.fees_unstated && "fees not stated"].filter(Boolean).join(", ");
+  const title = [
+    `${figure.of}${figure.end ? `, to ${monthYear(figure.end)}` : ""}.`, figure.note,
+    figure.fees_unstated && "The source does not say if fees are taken out.", "Click for the source.",
+  ].filter(Boolean).join(" ");
+  return `<a class="fund-return${old ? " old" : ""}" href="${escapeHtml(figure.source)}" target="_blank" rel="noopener" title="${escapeHtml(title)}">${one(figure.value)}%</a> <span class="funds-aside">${escapeHtml(aside)}</span>`;
+}
+
+const RETURN_COLUMNS = [
+  { key: "since_after", label: "Since Start, After Fees" },
+  { key: "since_before", label: "Since Start, Before Fees" },
+  { key: "ten_after", label: "10 Years, After Fees" },
+  { key: "ten_before", label: "10 Years, Before Fees" },
+].map((column) => ({
+  ...column, sortKey: column.key, render: (fund) => returnCell(fund.returns?.[column.key], column.key.startsWith("since")),
+}));
+
 const fundColumns = [
   { key: "position", label: "#", render: (_fund, index) => index + 1 },
   { key: "name", label: "Fund", sortKey: "name", render: (fund) =>
     `<a class="company-name" href="${escapeHtml(pageUrl(fund.code, data.run_id))}">${escapeHtml(fund.name)}</a>` },
   { key: "score", label: "Weighted Score", sortKey: "score", render: (fund) => strong(one(fund.score)) },
   { key: "simple_score", label: "Simple Average", sortKey: "simple_score", render: (fund) => one(fund.simple_score) },
+  ...RETURN_COLUMNS,
   { key: "above_50_share", label: "In Stocks 50+", sortKey: "above_50_share", render: (fund) => percent(fund.above_50_share) },
   { key: "scored_share", label: "Fund Scored", sortKey: "scored_share", render: (fund) => percent(fund.scored_share) },
   { key: "scored_count", label: "Stocks Scored", sortKey: "scored_count", render: (fund) => `${plain(fund.scored_count)} of ${plain(fund.stock_count)}` },
@@ -218,6 +249,7 @@ async function load(runId) {
   rows = fundCode ? payload.holdings : payload.funds.map((fund) => ({
     ...fund, top_weight: fund.top?.weight, best_score: fund.best?.score, worst_score: fund.worst?.score,
     date: Date.parse(fund.portfolio_date) || null,
+    ...Object.fromEntries(RETURN_COLUMNS.map(({ key }) => [key, fund.returns?.[key]?.value])),
   }));
   const select = $("#fundsRunSelect");
   select.innerHTML = payload.runs.map((run) => `<option value="${run.id}">${escapeHtml(runLabel(run))}</option>`).join("");
@@ -240,7 +272,7 @@ $("#fundsCoverageField").hidden = Boolean(fundCode);
 $("#fundsSearchLabel").textContent = fundCode ? "Search stocks" : "Search funds";
 $("#fundsSearchInput").placeholder = fundCode ? "Company, ticker or industry" : "Manager or firm";
 if (!fundCode) {
-  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a>, once a week.`;
+  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a>, once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey.`;
 }
 $("#fundsCoverageSelect").value = String(stored(COVERAGE_KEY, 50));
 if (!$("#fundsCoverageSelect").value) $("#fundsCoverageSelect").value = "50";
