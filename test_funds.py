@@ -6,6 +6,7 @@ from unittest import mock
 
 import fetch_funds_to_db as fetcher
 import fetch_indexes_to_db as index_fetcher
+import add_market_returns as market
 import funds
 import server
 from test_server import ServerTestCase
@@ -149,11 +150,24 @@ class FundScoresTest(ServerTestCase):
                 with self.subTest(code=code, kind=kind):
                     self.assertTrue(0 < figure["value"] < 30)
                     self.assertTrue(figure["of"] and figure["source"].startswith("http"))
-                    self.assertRegex(figure.get("end", "2026"), r"^\d{4}(-(0[1-9]|1[0-2]))?$")
+                    for date in ("start", "end"):
+                        self.assertRegex(figure.get(date, "2026"), r"^\d{4}(-(0[1-9]|1[0-2]))?$")
+                    if figure.get("end") and (figure.get("start") or kind.startswith("ten")):
+                        self.assertTrue(0 < figure["market"] < 20)
             for start in ("since", "ten"):  # fees can only lower a return of the same thing
                 after, before = figures.get(f"{start}_after"), figures.get(f"{start}_before")
                 if after and before and (after["of"], after.get("start"), after.get("end")) == (before["of"], before.get("start"), before.get("end")):
                     self.assertLess(after["value"], before["value"], code)
+
+    def test_the_market_is_measured_over_the_same_months(self):
+        month = market.month_number
+        self.assertEqual((month("2001"), month("2001", last=True)), (month("2001-01"), month("2001-12")))
+        months = {number: 0.01 for number in range(month("2001"), month("2002", last=True) + 1)}
+        yearly = lambda *dates, **kwargs: market.market_return(months, month(dates[0]), month(dates[1]), **kwargs)
+        self.assertAlmostEqual(yearly("2001-01", "2002-12"), (1.01 ** 12 - 1) * 100)
+        self.assertIsNone(yearly("2000-12", "2002-12"))  # a month is missing
+        rates = {month("2001-01"): 1.0, month("2002-01"): 1.1}  # the dollar buys 10% more a year on
+        self.assertAlmostEqual(yearly("2001-02", "2002-01", rates=rates), (1.01 ** 12 * 1.1 - 1) * 100)
 
     def test_the_default_run_is_the_newest_big_one(self):
         self.assertEqual(funds.default_run_id([{"id": 3, "scored": 1}, {"id": 2, "scored": 60}, {"id": 1, "scored": 100}]), 2)

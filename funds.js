@@ -70,30 +70,48 @@ function returnCell(figure) {
 
 function periodCell(figure, sinceStart) {
   if (!figure) return "--";
-  const endYear = figure.end?.slice(0, 4);
+  const startYear = figure.start?.slice(0, 4), endYear = figure.end?.slice(0, 4);
   const text = !sinceStart ? monthYear(figure.end)
-    : !endYear ? `Since ${figure.start}` : figure.start ? `${figure.start}–${endYear}` : `To ${endYear}`;
+    : !endYear ? `Since ${startYear}` : startYear ? `${startYear}–${endYear}` : `To ${endYear}`;
   return `<span class="funds-aside">${escapeHtml(text)}</span>`;
+}
+
+// Yearly return minus the whole US stock market's over the same months. After fees where that is
+// published, since an investor chose between the fund and the market; else before fees.
+function versusMarket(returns, span) {
+  const kind = [`${span}_after`, `${span}_before`].find((key) => returns?.[key]);
+  const figure = returns?.[kind];
+  return figure && has(figure.market) ? { ...figure, kind, points: Math.round((figure.value - figure.market) * 10) / 10 } : null;
+}
+
+function versusCell(versus) {
+  if (!versus) return "--";
+  const { points } = versus;
+  const fees = versus.fees_unstated ? "fees not stated" : versus.kind.endsWith("after") ? "after fees" : "before fees";
+  const title = `${one(versus.value)}% a year (${fees}) against ${one(versus.market)}% for the whole US stock market${versus.currency ? ` in ${versus.currency}` : ""} over the same months.`;
+  return `<span class="${points > 0 ? "change-up" : points < 0 ? "change-down" : ""}" title="${escapeHtml(title)}">${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points).toFixed(1)}%</span>`;
 }
 
 function returnNotes(returns) {
   const figures = Object.values(returns || {});
   return [
+    ["since", "ten"].some((span) => versusMarket(returns, span)?.kind.endsWith("before")) && "Market compared before fees",
     figures.some((figure) => figure.fees_unstated) && "Fees not stated",
     ...new Set(figures.map((figure) => figure.currency && `In ${figure.currency}`)),
   ].filter(Boolean).join(", ");
 }
 
 const RETURNS = [
-  ["since_after", "Since Start, After Fees", "Period, After Fees"],
+  ["since_after", "Since Start, After Fees", "Period, After Fees", "Since Start vs US Market"],
   ["since_before", "Since Start, Before Fees", "Period, Before Fees"],
-  ["ten_after", "10 Years, After Fees", "10 Years To, After Fees"],
+  ["ten_after", "10 Years, After Fees", "10 Years To, After Fees", "10 Years vs US Market"],
   ["ten_before", "10 Years, Before Fees", "10 Years To, Before Fees"],
 ];
 const RETURN_COLUMNS = [
-  ...RETURNS.flatMap(([key, label, periodLabel]) => [
+  ...RETURNS.flatMap(([key, label, periodLabel, versusLabel]) => [
     { key, label, sortKey: key, render: (fund) => returnCell(fund.returns?.[key]) },
     { key: `${key}_period`, label: periodLabel, sortKey: `${key}_period`, render: (fund) => periodCell(fund.returns?.[key], key.startsWith("since")) },
+    ...(versusLabel ? [{ key: `${key}_versus`, label: versusLabel, sortKey: `${key}_versus`, render: (fund) => versusCell(versusMarket(fund.returns, key.split("_")[0])) }] : []),
   ]),
   { key: "return_notes", label: "Return Notes", sortKey: "return_notes", render: (fund) => `<span class="funds-aside">${escapeHtml(fund.return_notes || "--")}</span>` },
 ];
@@ -268,6 +286,8 @@ async function load(runId) {
       const figure = fund.returns?.[key];
       return [[key, figure?.value], [`${key}_period`, figure?.end && `${figure.end} ${figure.start || ""}`]]; // newest end first
     })),
+    since_after_versus: versusMarket(fund.returns, "since")?.points,
+    ten_after_versus: versusMarket(fund.returns, "ten")?.points,
     return_notes: returnNotes(fund.returns),
   }));
   const select = $("#fundsRunSelect");
@@ -291,7 +311,7 @@ $("#fundsCoverageField").hidden = Boolean(fundCode);
 $("#fundsSearchLabel").textContent = fundCode ? "Search stocks" : "Search funds";
 $("#fundsSearchInput").placeholder = fundCode ? "Company, ticker or industry" : "Manager or firm";
 if (!fundCode) {
-  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a>, once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey.`;
+  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a>, once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey. The US market is Vanguard's total stock market fund (VTI) over each fund's own period.`;
 }
 $("#fundsCoverageSelect").value = String(stored(COVERAGE_KEY, 50));
 if (!$("#fundsCoverageSelect").value) $("#fundsCoverageSelect").value = "50";

@@ -305,7 +305,17 @@ covers, its period and its source, and clicking it opens the source. They are no
 - Berkshire and Fairfax are share price returns, as shareholders pay no fund fee.
 - Returns are in dollars unless a currency is shown.
 
-Nothing refreshes them. To update one, edit the file.
+The "vs US Market" columns subtract what the whole US stock market returned over the same months:
+Vanguard's total market fund with dividends (VTI, or VTSMX before 2001), and before May 1992 Kenneth
+French's series of every US stock. They use the after-fee return, or the before-fee one when that is all
+there is, and the market in the fund's own currency. Where only a start or end year is known, whole
+years are compared.
+
+Nothing refreshes them. To update one, edit the file, then fill in the market's returns again:
+
+```bash
+./add_market_returns.py
+```
 
 ### Index members
 
