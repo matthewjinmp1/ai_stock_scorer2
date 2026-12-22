@@ -154,7 +154,7 @@ function renderTiles(shown) {
   if (fundCode) {
     const fund = data.fund;
     $("#fundsTiles").innerHTML = [
-      tile("Weighted Average Score", one(fund.score), `${one(data.market_score)} for the whole run by market cap`),
+      tile("Weighted Average Score", one(fund.score), `The whole run, market cap weighted: ${one(data.market_score)}`),
       tile("Simple Average", one(fund.simple_score), "Every scored stock counted the same"),
       tile("In Stocks 50+", percent(fund.above_50_share), "Of the scored money"),
       tile("Fund Scored", percent(fund.scored_share), `${plain(fund.scored_count)} of ${plain(fund.stock_count)} stocks are in this run`),
@@ -165,11 +165,12 @@ function renderTiles(shown) {
   const scored = shown.filter((fund) => has(fund.score));
   const average = scored.length ? scored.reduce((sum, fund) => sum + fund.score, 0) / scored.length : null;
   const ahead = scored.filter((fund) => fund.score > data.market_score).length;
+  const runSize = data.runs.find((run) => run.id === data.run_id)?.scored;
   const top = scored.reduce((best, fund) => (!best || fund.score > best.score ? fund : best), null);
   $("#fundsTiles").innerHTML = [
     tile("Average Fund", one(average), `Weighted score, ${plain(scored.length)} funds below`),
-    tile("Whole Run By Market Cap", one(data.market_score), "About what an index fund would score"),
-    tile("Funds Above That", `${plain(ahead)} of ${plain(scored.length)}`, "Own better-scored stocks than the index"),
+    tile("Market Cap Weighted Run Score", one(data.market_score), `All ${plain(runSize)} stocks in the run, like an index fund`),
+    tile("Funds Above The Run", `${plain(ahead)} of ${plain(scored.length)}`, "Beat the market cap weighted run score"),
     tile("Top Fund", top ? one(top.score) : "--", top ? escapeHtml(top.name) : ""),
   ].join("");
 }
