@@ -274,7 +274,7 @@ function renderTiles(shown) {
   $("#fundsTiles").innerHTML = [
     tile("Average Fund", one(average), `Weighted score, ${plain(scored.length)} funds below`),
     tile("Market Cap Weighted Run Score", one(data.market_score), `All ${plain(runSize)} stocks in the run, like an index fund`),
-    tile("Funds Above The Run", `${plain(ahead)} of ${plain(scored.length)}`, "Beat the market cap weighted run score"),
+    tile("Funds Above The Run", `${plain(ahead)} of ${plain(scored.length)}${scored.length ? ` <span class="funds-aside">(${Math.round(ahead / scored.length * 100)}%)</span>` : ""}`, "Beat the market cap weighted run score"),
     tile("Top Fund", top ? one(top.score) : "--", top ? escapeHtml(top.name) : ""),
     marketLinkTile(shown, "since_after_versus", "Score vs Beating Market", "since each fund's start"),
     marketLinkTile(shown, "ten_after_versus", "Score vs Beating Market, 10Y", "over 10 years"),
