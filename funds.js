@@ -2,6 +2,7 @@
 // score; /funds.html?fund=BRK shows one fund's stocks. Stock indexes work the same way under codes
 // such as ^SP500. The server does the matching (funds.py).
 import { DataTable } from "./data-table.js";
+import { ScoreHistoryChart, quarterLabel, quartersBetween } from "./fund-history.js";
 import { escapeHtml, fetchJson, industryCell, mountHeader, searchMatches, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "funds" });
@@ -14,6 +15,9 @@ const isIndex = Boolean(fundCode?.startsWith("^"));
 const RUN_KEY = "funds-run"; // the run last picked, shared by the list and the fund pages
 const COVERAGE_KEY = "funds-minimum-scored";
 const RANGE_KEY = "funds-average-range";
+const VIEW_KEY = fundCode ? "fund-view" : "funds-view";
+const YEARS_KEY = "funds-history-years";
+const PICKED_KEY = "funds-history-picked"; // [[fund code, colour number]]: a fund keeps its colour
 const SORT_KEY = fundCode ? "fund-holdings-sort" : "funds-sort";
 
 function stored(key, fallback = null) {
@@ -105,6 +109,23 @@ function returnNotes(returns) {
   ].filter(Boolean).join(", ");
 }
 
+// How far a fund's score has moved, like for like: both ends use the 20 biggest holdings of that quarter
+// and need half the portfolio scored.
+function scoreChange(history, years) {
+  const solid = ([, score, share]) => has(score) && share >= 50;
+  const now = history?.at(-1);
+  if (!now || !solid(now)) return null;
+  const then = history.find(([quarter]) => quarter === `${now[0].slice(0, 4) - years}${now[0].slice(4)}`);
+  return then && solid(then) ? { points: Math.round((now[1] - then[1]) * 10) / 10, now, then } : null;
+}
+
+function changeCell(change) {
+  if (!change) return "--";
+  const { points, now, then } = change;
+  const title = `From ${one(then[1])} in ${quarterLabel(then[0])} to ${one(now[1])} in ${quarterLabel(now[0])}, on the 20 biggest holdings.`;
+  return `<span class="${points > 0 ? "change-up" : points < 0 ? "change-down" : ""}" title="${title}">${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points).toFixed(1)}</span>`;
+}
+
 const RETURNS = [
   ["since_after", "Since Start, After Fees", "Period, After Fees", "Since Start vs US Market"],
   ["since_before", "Since Start, Before Fees", "Period, Before Fees"],
@@ -126,6 +147,10 @@ const fundColumns = [
     `<a class="company-name" href="${escapeHtml(pageUrl(fund.code, data.run_id))}">${escapeHtml(fund.name)}</a>` },
   { key: "score", label: "Weighted Score", sortKey: "score", render: (fund) => strong(one(fund.score)) },
   { key: "simple_score", label: "Simple Average", sortKey: "simple_score", render: (fund) => one(fund.simple_score) },
+  ...[1, 5].map((years) => ({
+    key: `change_${years}y`, label: `Score Change, ${years} Year${years > 1 ? "s" : ""}`, sortKey: `change_${years}y`,
+    render: (fund) => changeCell(scoreChange(fund.history, years)),
+  })),
   ...RETURN_COLUMNS,
   { key: "above_50_share", label: "In Stocks 50+", sortKey: "above_50_share", render: (fund) => percent(fund.above_50_share) },
   { key: "scored_share", label: "Fund Scored", sortKey: "scored_share", render: (fund) => percent(fund.scored_share) },
@@ -218,6 +243,114 @@ function renderTable() {
   }
   $("#fundsStatus").textContent = notes.join(" · ");
   if (!fundCode) { renderTiles(shown); renderRange(shown); }
+  renderHistory(matching, minimum);
+}
+
+// ---------- Score over time ----------
+const PICK_COLORS = 6;
+const MIN_AVERAGED = 5; // the average of fewer funds jumps around too much to draw
+const seriesColor = (slot) => `var(--series-${slot + 1})`;
+let historyChart = null, historyAverage = new Map();
+
+// Until something is picked, the three highest scoring funds are coloured.
+function pickedFunds() {
+  const picked = stored(PICKED_KEY);
+  if (picked) return picked.filter(([code]) => rows.some((fund) => fund.code === code));
+  return [...rows].filter((fund) => has(fund.score) && fund.scored_share >= 50).sort((a, b) => b.score - a.score)
+    .slice(0, 3).map((fund, slot) => [fund.code, slot]);
+}
+
+function togglePick(code) {
+  let picked = pickedFunds();
+  if (picked.some(([other]) => other === code)) picked = picked.filter(([other]) => other !== code);
+  else {
+    if (picked.length >= PICK_COLORS) picked = picked.slice(1); // the oldest makes room
+    const slot = [...Array(PICK_COLORS).keys()].find((number) => !picked.some(([, used]) => used === number));
+    picked = [...picked, [code, slot]];
+  }
+  store(PICKED_KEY, picked);
+  renderTable();
+}
+
+const tipRow = (score, name, color) => `<div><i style="border-color:${color}"></i><b>${one(score)}</b><span>${escapeHtml(name)}</span></div>`;
+
+function historyTooltip(quarter, nearest) {
+  const scoreAt = (line) => line.points.find((point) => point.quarter === quarter)?.score;
+  const lines = historyChart.lines.filter((line) => (!line.faint || line === nearest) && has(scoreAt(line)))
+    .sort((a, b) => scoreAt(b) - scoreAt(a));
+  const parts = [`<strong>${quarterLabel(quarter)}</strong>`, ...lines.map((line) => tipRow(scoreAt(line), line.name, line.color || "var(--text-2)"))];
+  if (fundCode) {
+    const entry = data.history.find((row) => row.quarter === quarter);
+    if (entry) {
+      parts.push(`<div class="funds-aside">${percent(entry.scored_share)} of the portfolio scored</div>`,
+        ...entry.stocks.slice(0, 6).map((stock) => `<div class="funds-aside">${escapeHtml(stock.ticker)} ${percent(stock.weight)} · ${has(stock.score) ? `score ${plain(stock.score)}` : "not scored"}</div>`));
+    }
+  } else if (historyAverage.has(quarter)) parts.push(`<div class="funds-aside">Average of ${plain(historyAverage.get(quarter))} funds</div>`);
+  if (nearest?.faint) parts.push(`<div class="funds-aside">Click to highlight</div>`);
+  return parts.join("");
+}
+
+function renderHistory(funds, minimum) {
+  if (isIndex || $("#fundsHistory").hidden) return;
+  const lines = [];
+  const average = { id: "average", name: "Average fund", color: "var(--text)", width: 2.5 };
+  if (fundCode) {
+    const points = data.history.filter((entry) => has(entry.score) && entry.scored_share >= 50);
+    if (points.length) lines.push({ ...average, width: 1.5, color: "var(--muted)", points: data.average_history.filter(([, , funds]) => funds >= MIN_AVERAGED).map(([quarter, score]) => ({ quarter, score })) },
+      { id: fundCode, name: data.fund.name, color: seriesColor(0), width: 2.5, points });
+  } else {
+    const colors = new Map(pickedFunds());
+    const totals = new Map();
+    for (const fund of funds) {
+      const points = fund.history.filter(([, score, share]) => has(score) && share >= minimum).map(([quarter, score]) => ({ quarter, score }));
+      if (!points.length) continue;
+      for (const { quarter, score } of points) {
+        const [sum, count] = totals.get(quarter) || [0, 0];
+        totals.set(quarter, [sum + score, count + 1]);
+      }
+      const color = colors.has(fund.code) ? seriesColor(colors.get(fund.code)) : null;
+      lines.push({ id: fund.code, name: fund.name, color, faint: !color, points });
+    }
+    historyAverage = new Map([...totals].map(([quarter, [, count]]) => [quarter, count]));
+    const needed = Math.min(MIN_AVERAGED, lines.length);
+    if (lines.length > 1) lines.push({ ...average, points: [...totals].filter(([, [, count]]) => count >= needed).sort().map(([quarter, [sum, count]]) => ({ quarter, score: sum / count })) });
+  }
+  const years = stored(YEARS_KEY, 10);
+  for (const button of $("#historyRange").children) button.setAttribute("aria-pressed", String(Number(button.dataset.years) === years));
+  $("#historyChart").hidden = !lines.length;
+  $("#historyLegend").innerHTML = lines.filter((line) => !line.faint).reverse().map((line) =>
+    `<span class="history-key"><i style="border-color:${line.color}"></i>${escapeHtml(line.name)}${fundCode || line.id === "average" ? ""
+      : `<button type="button" data-remove="${escapeHtml(line.id)}" aria-label="Stop highlighting ${escapeHtml(line.name)}">×</button>`}</span>`).join("");
+  $("#historyAdd").innerHTML = `<option value="">Highlight a fund…</option>${fundCode ? "" : rows.filter((fund) => fund.history.length)
+    .map((fund) => `<option value="${escapeHtml(fund.code)}">${escapeHtml(fund.name)}</option>`).join("")}`;
+  const caveat = "Past holdings are scored with today's scores, so this shows how a fund's taste moved, with some hindsight. It uses each quarter's 20 biggest holdings, from Dataroma. Companies that no longer exist have no score.";
+  $("#historyNote").textContent = !lines.length
+    ? !rows.length ? "" : (fundCode ? data.history.length : rows.some((fund) => fund.history.length))
+      ? "No quarter has enough of its holdings scored by this run." : "No past holdings saved yet. They are read with the weekly refresh."
+    : `${caveat} ${fundCode ? "Quarters with under 50% of the portfolio scored are left out." : minimum ? `Quarters with under ${minimum}% of a portfolio scored are left out.` : ""}`;
+  if (!lines.length) return;
+  const own = lines.filter((line) => line.id !== "average").flatMap((line) => line.points.map((point) => point.quarter)).sort();
+  let quarters = quartersBetween(own[0], own.at(-1));
+  if (years) quarters = quarters.slice(-(years * 4 + 1));
+  const visible = new Set(quarters);
+  historyChart ||= new ScoreHistoryChart({ container: $("#historyChart"), tooltip: historyTooltip,
+    onPick: fundCode ? null : (line) => { if (line.id !== "average") togglePick(line.id); } });
+  historyChart.draw(lines.map((line) => ({ ...line, points: line.points.filter((point) => visible.has(point.quarter)) })), quarters,
+    `Weighted average score by quarter, ${quarterLabel(quarters[0])} to ${quarterLabel(quarters.at(-1))}`);
+}
+
+function showView(view) {
+  const history = view === "history" && !isIndex;
+  $("#fundsHistory").hidden = !history;
+  for (const id of ["#fundsTableWrap", "#fundsTableTools"]) $(id).hidden = history;
+  $("#fundsRangeField").hidden = history || Boolean(fundCode);
+  $("#fundsSearchInput").closest("label").hidden = history && Boolean(fundCode);
+  for (const tab of $("#fundsViews").children) {
+    const active = (tab.dataset.view === "history") === history;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
+  renderTable();
 }
 
 function tile(label, value, note) {
@@ -325,6 +458,7 @@ async function load(runId) {
     since_after_versus: versusMarket(fund.returns, "since")?.points,
     ten_after_versus: versusMarket(fund.returns, "ten")?.points,
     return_notes: returnNotes(fund.returns),
+    ...Object.fromEntries([1, 5].map((years) => [`change_${years}y`, scoreChange(fund.history, years)?.points])),
   }));
   const select = $("#fundsRunSelect");
   select.innerHTML = payload.runs.map((run) => `<option value="${run.id}">${escapeHtml(runLabel(run))}</option>`).join("");
@@ -344,7 +478,31 @@ async function load(runId) {
 
 $("#fundsBack").hidden = !fundCode;
 $("#fundsCoverageField").hidden = Boolean(fundCode);
-$("#fundsRangeField").hidden = Boolean(fundCode);
+$("#fundsViews").hidden = isIndex;
+$("#historyAdd").hidden = Boolean(fundCode);
+$("#fundsTableTab").textContent = fundCode ? "Stocks" : "Table";
+showView(stored(VIEW_KEY, "table"));
+$("#fundsViews").addEventListener("click", (event) => {
+  const view = event.target.closest("[data-view]")?.dataset.view;
+  if (!view) return;
+  store(VIEW_KEY, view);
+  showView(view);
+});
+$("#historyRange").addEventListener("click", (event) => {
+  const years = event.target.closest("[data-years]")?.dataset.years;
+  if (!years) return;
+  store(YEARS_KEY, Number(years));
+  renderTable();
+});
+$("#historyAdd").addEventListener("change", (event) => {
+  const code = event.target.value;
+  if (code && !pickedFunds().some(([picked]) => picked === code)) togglePick(code);
+  event.target.value = "";
+});
+$("#historyLegend").addEventListener("click", (event) => {
+  const code = event.target.closest("[data-remove]")?.dataset.remove;
+  if (code) togglePick(code);
+});
 [$("#fundsRangeFrom").value, $("#fundsRangeTo").value] = stored(RANGE_KEY, ["", ""]);
 for (const input of [$("#fundsRangeFrom"), $("#fundsRangeTo")]) {
   input.addEventListener("input", () => {

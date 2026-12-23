@@ -6,6 +6,10 @@ quarter (from 13F and fund filings). This script reads the fund list and then ev
 each fund's holdings, one request at a time with pauses (roughly 100 requests, 4 minutes).
 A fund whose page can't be read keeps the holdings saved last time.
 
+Each fund also has a history page with its 20 biggest holdings every quarter back to 2006 at
+most. It only changes when a new quarter is out, so it is read once a quarter (one request per
+fund). `--history` fills in missing histories without reading the holdings again.
+
 The server runs it about once a week (see FUND_REFRESH_DAYS in server.py). The data is for
 personal use on this Mac: Dataroma does not allow republishing it.
 """
@@ -34,6 +38,9 @@ def create_schema(connection):
             code TEXT NOT NULL, ticker TEXT NOT NULL, name TEXT NOT NULL,
             value INTEGER NOT NULL, activity TEXT NOT NULL, position INTEGER NOT NULL,
             PRIMARY KEY (code, ticker));
+        CREATE TABLE IF NOT EXISTS fund_history (
+            code TEXT NOT NULL, quarter TEXT NOT NULL, ticker TEXT NOT NULL, name TEXT NOT NULL,
+            weight REAL NOT NULL, PRIMARY KEY (code, quarter, ticker)) WITHOUT ROWID;
         """
     )
 
@@ -80,6 +87,24 @@ def parse_holdings(page_html):
         "stock_count": number(fact("No. of stocks")), "value": number(fact("Portfolio value")),
         "rows": rows, "pages": max(pages, default=1),
     }
+
+
+def parse_history(page_html):
+    """{"2026-Q3": {ticker: (name, percent of the portfolio)}} for the 20 biggest holdings of each quarter."""
+    quarters = {}
+    body = page_html[page_html.find('id="grid"'):]
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", body, re.S):
+        period = re.match(r'\s*<td class="period">\s*(\d{4})\D*?Q([1-4])\s*</td>', row, re.S)
+        if not period:
+            continue
+        stocks = {}
+        for ticker, name, weight in re.findall(
+                r'<a href="/m/stock\.php\?sym=[^"]*"[^>]*>(.*?)</a>\s*<div><b>(.*?)</b>.*?([\d.]+)% of portfolio', row, re.S):
+            ticker = clean(ticker).upper()
+            stocks[ticker] = (clean(name), stocks.get(ticker, ("", 0))[1] + float(weight))
+        if stocks:
+            quarters[f"{period.group(1)}-Q{period.group(2)}"] = stocks
+    return quarters
 
 
 def fetch(url):
@@ -129,13 +154,61 @@ def save_fund(connection, code, name, fund, fetched_at=None):
         )
 
 
+def quarter_of(period):
+    """Dataroma's "Q3 2026" as "2026-Q3", which sorts by date."""
+    match = re.search(r"Q([1-4])\s+(\d{4})", period or "")
+    return f"{match.group(2)}-Q{match.group(1)}" if match else None
+
+
+def refresh_history(connection, code, period):
+    """Read a fund's history if the newest saved quarter is behind its holdings. True if it was read."""
+    newest = connection.execute("SELECT MAX(quarter) FROM fund_history WHERE code = ?", (code,)).fetchone()[0]
+    if newest and newest >= (quarter_of(period) or ""):
+        return False
+    quarters = parse_history(fetch(f"{BASE_URL}/m/hist/p_hist.php?f={code}"))
+    if not quarters:
+        raise ValueError("no quarters on its history page")
+    # Quarters are only added or updated, so one the page drops later stays.
+    with connection:
+        for quarter, stocks in quarters.items():
+            connection.execute("DELETE FROM fund_history WHERE code = ? AND quarter = ?", (code, quarter))
+            connection.executemany("INSERT INTO fund_history (code, quarter, ticker, name, weight) VALUES (?, ?, ?, ?, ?)",
+                                   [(code, quarter, ticker, name, weight) for ticker, (name, weight) in stocks.items()])
+    return True
+
+
+def refresh_histories(connection, pause):
+    """Fill in every fund's history that is behind; stops early if the site stops answering."""
+    failures = read = 0
+    for code, name, period in connection.execute("SELECT code, name, period FROM funds ORDER BY name").fetchall():
+        try:
+            if not refresh_history(connection, code, period):
+                continue
+            read += 1
+            failures = 0
+        except Exception as exc:
+            failures += 1
+            print(f"{name}: no history ({exc})", flush=True)
+            if failures >= 5:
+                print("Five in a row failed; stopping rather than keep asking", flush=True)
+                break
+        time.sleep(pause)
+    print(f"Read the history of {read} funds", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db", default=str(Path(__file__).resolve().parent / "companies.db"))
     parser.add_argument("--pause", type=float, default=2.0, help="Seconds between requests.")
+    parser.add_argument("--history", action="store_true", help="Only fill in missing quarterly histories.")
     args = parser.parse_args()
 
     started = time.time()
+    if args.history:
+        connection = sqlite3.connect(args.db, timeout=30)
+        create_schema(connection)
+        refresh_histories(connection, args.pause)
+        return
     funds = parse_fund_list(fetch(f"{BASE_URL}/m/managers.php"))
     if len(funds) < MIN_FUNDS:
         raise SystemExit(f"Dataroma's fund list has only {len(funds)} funds; keeping the saved data")
@@ -160,6 +233,8 @@ def main():
             if code not in listed:
                 connection.execute("DELETE FROM funds WHERE code = ?", (code,))
                 connection.execute("DELETE FROM fund_holdings WHERE code = ?", (code,))
+                connection.execute("DELETE FROM fund_history WHERE code = ?", (code,))
+    refresh_histories(connection, args.pause)
     print(f"Saved {len(funds) - len(failed)} of {len(funds)} funds in {time.time() - started:.0f}s")
 
 

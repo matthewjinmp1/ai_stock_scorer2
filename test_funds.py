@@ -49,6 +49,36 @@ class FetchFundsTest(unittest.TestCase):
             fetcher.fetch_fund("X", pause=0)
 
 
+def history_page(quarters):
+    rows = ""
+    for year, quarter, stocks in quarters:
+        cells = "".join(
+            f'<td class="sym">\n<span class="tit_ctl"><a href="/m/stock.php?sym={t}" >{t}</a>\n<div><b>{n}</b><br/>{w}% of portfolio</div></span></td>'
+            for t, n, w in stocks)
+        rows += f'<tr><td class="period">{year} &nbsp Q{quarter}</td><td>$1 B</td>{cells}</tr>'
+    return f'<table id="grid"><thead><tr><td class="period">Period</td></tr></thead><tbody>{rows}</tbody></table>'
+
+
+class FetchHistoryTest(ServerTestCase):
+    page = history_page([(2026, 3, [("BRK.B", "Berkshire", 24.95), ("T", "AT&amp;T", 5)]), (2026, 2, [("T", "AT&amp;T", 100)])])
+
+    def test_reads_every_quarter(self):
+        self.assertEqual(fetcher.parse_history(self.page), {
+            "2026-Q3": {"BRK.B": ("Berkshire", 24.95), "T": ("AT&T", 5)}, "2026-Q2": {"T": ("AT&T", 100)}})
+
+    def test_is_read_once_a_quarter(self):
+        with server.db_connect() as connection:
+            fetcher.create_schema(connection)
+            with mock.patch.object(fetcher, "fetch", return_value=self.page) as fetch:
+                self.assertTrue(fetcher.refresh_history(connection, "X", "Q3 2026"))
+                self.assertFalse(fetcher.refresh_history(connection, "X", "Q3 2026"))
+                self.assertEqual(fetch.call_count, 1)
+                self.assertTrue(fetcher.refresh_history(connection, "X", "Q4 2026"))
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM fund_history").fetchone()[0], 3)
+            with mock.patch.object(fetcher, "fetch", return_value="<html>"), self.assertRaises(ValueError):
+                fetcher.refresh_history(connection, "Y", "Q3 2026")
+
+
 INDEX_FILE = """iShares Test ETF
 Fund Holdings as of,"Dec 21, 2026"
 Stock,"-"
@@ -131,6 +161,21 @@ class FundScoresTest(ServerTestCase):
             fund = funds.fund_list(connection, run_id)["funds"][0]
         self.assertIsNone(fund["score"])
         self.assertEqual(fund["scored_share"], 0)
+
+    def test_past_quarters_use_the_same_scores(self):
+        run_id = self.make_run({"AAA": 80, "BBB": 40})
+        pages = {"ONE": [(2026, 3, [("AAA", "A", 60), ("ZZZ", "Z", 40)]), (2026, 2, [("AAA", "A", 30), ("BBB", "B", 30)])],
+                 "TWO": [(2026, 3, [("BBB", "B", 90)]), (2026, 2, [("AAA", "A", 20)])]}
+        with server.db_connect() as connection:
+            for code, quarters in pages.items():
+                self.save_fund(code, code, [("AAA", 100)])
+                with mock.patch.object(fetcher, "fetch", return_value=history_page(quarters)):
+                    fetcher.refresh_history(connection, code, "Q3 2026")
+            listed = {fund["code"]: fund["history"] for fund in funds.fund_list(connection, run_id)["funds"]}
+            detail = funds.fund_detail(connection, "ONE", run_id)
+        self.assertEqual(listed["ONE"], [["2026-Q2", 60, 60], ["2026-Q3", 80, 60]])
+        self.assertEqual(detail["average_history"], [["2026-Q2", 60, 1], ["2026-Q3", 60, 2]])  # TWO had 20% scored in Q2
+        self.assertEqual([(s["ticker"], s["score"]) for s in detail["history"][1]["stocks"]], [("AAA", 80), ("ZZZ", None)])
 
     def test_published_returns_are_listed_with_their_fund(self):
         run_id = self.make_run({"AAA": 80})

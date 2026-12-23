@@ -104,6 +104,39 @@ def _holdings(connection):
     return by_fund
 
 
+def fund_histories(connection, scores, code=None):
+    """{fund code: [{"quarter", "score", "scored_share"}]}, oldest first: this run's scores applied to
+    each fund's 20 biggest holdings (all Dataroma keeps) at the end of every quarter. `scored_share` is
+    the percent of the whole portfolio that was scored. With `code`, one fund, each quarter with its stocks."""
+    matches, quarters = {}, {}
+    query = "SELECT code, quarter, ticker, name, weight FROM fund_history"
+    for row in connection.execute(f"{query} WHERE code = ?" if code else query, (code,) if code else ()):
+        if row["ticker"] not in matches:
+            matches[row["ticker"]] = run_ticker(row["ticker"], scores)
+        quarters.setdefault((row["code"], row["quarter"]), []).append((row, matches[row["ticker"]]))
+    histories = {}
+    for (fund, quarter), stocks in sorted(quarters.items()):
+        pairs = [(scores[match][0], row["weight"]) for row, match in stocks if match]
+        entry = {"quarter": quarter, "score": weighted_average(pairs), "scored_share": sum(weight for _score, weight in pairs)}
+        if code:
+            entry["stocks"] = [
+                {"ticker": row["ticker"], "name": row["name"], "weight": row["weight"], "score": scores[match][0] if match else None}
+                for row, match in sorted(stocks, key=lambda stock: -stock[0]["weight"])
+            ]
+        histories.setdefault(fund, []).append(entry)
+    return histories
+
+
+def average_history(histories, minimum=50):
+    """[[quarter, average score, funds]] over the funds with at least `minimum` percent scored that quarter."""
+    by_quarter = {}
+    for entries in histories.values():
+        for entry in entries:
+            if entry["score"] is not None and entry["scored_share"] >= minimum:
+                by_quarter.setdefault(entry["quarter"], []).append(entry["score"])
+    return [[quarter, sum(found) / len(found), len(found)] for quarter, found in sorted(by_quarter.items())]
+
+
 def _pick_run(runs, run_id):
     if run_id is not None and any(run["id"] == run_id for run in runs):
         return run_id
@@ -151,10 +184,14 @@ def fund_list(connection, run_id=None):
     scores = run_scores(connection, run_id) if run_id else {}
     holdings = _holdings(connection)
     returns = fund_returns()
+    histories = fund_histories(connection, scores)
     funds = []
     for row in connection.execute("SELECT * FROM funds ORDER BY name"):
         funds.append({
             **_fund_facts(row), "returns": returns.get(row["code"], {}),
+            # Quarter, score, percent of the portfolio scored: 80 funds times 80 quarters, so kept short.
+            "history": [[entry["quarter"], round(entry["score"], 2) if entry["score"] is not None else None,
+                         round(entry["scored_share"], 1)] for entry in histories.get(row["code"], [])],
             **score_holdings(holdings.get(row["code"], []), scores),
         })
     return {
@@ -189,7 +226,9 @@ def fund_detail(connection, code, run_id=None):
         holding["company_ticker"] = match
         if is_index and holding["ticker"] in companies:  # the ETF file has names in capitals
             holding["name"] = companies[holding["ticker"]]["name"]
+    history = [] if is_index else fund_histories(connection, scores, code).get(code, [])
+    average = [] if is_index else average_history(fund_histories(connection, scores))
     return {
-        "run_id": run_id, "runs": runs, "fund": {**(_index_facts(row) if is_index else _fund_facts(row)), **figures},
+        "history": history, "average_history": average, "run_id": run_id, "runs": runs, "fund": {**(_index_facts(row) if is_index else _fund_facts(row)), **figures},
         "holdings": holdings, "market_score": weighted_average(list(scores.values())),
     }

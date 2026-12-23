@@ -23,6 +23,11 @@
       <section id="fundsTiles" class="metric-grid compare-tiles" aria-label="Summary"></section>
       <section id="indexTiles" class="metric-grid compare-tiles" aria-label="Stock indexes" hidden></section>
 
+      <nav id="fundsViews" class="result-view-tabs" role="tablist" aria-label="Fund views">
+        <button id="fundsTableTab" class="result-view-tab is-active" type="button" role="tab" aria-selected="true" data-view="table">Table</button>
+        <button id="fundsHistoryTab" class="result-view-tab" type="button" role="tab" aria-selected="false" data-view="history">Score Over Time</button>
+      </nav>
+
       <div class="results-bar">
         <section class="filter-toolbar funds-toolbar" aria-label="Fund controls">
           <label class="funds-run-picker">
@@ -53,7 +58,7 @@
           </div>
           <p id="fundsStatus" class="filter-status" role="status"></p>
         </section>
-        <section class="table-display-tools" aria-label="Table display options">
+        <section id="fundsTableTools" class="table-display-tools" aria-label="Table display options">
           <details id="fundsColumnSelector" class="column-selector">
             <summary>Columns</summary>
             <div class="column-selector-menu">
@@ -64,7 +69,20 @@
           </details>
         </section>
       </div>
-      <div class="table-wrap">
+      <section id="fundsHistory" class="history-panel" hidden>
+        <div class="history-controls">
+          <div id="historyRange" class="history-range" role="group" aria-label="Years shown">
+            <button type="button" data-years="5">5 years</button>
+            <button type="button" data-years="10">10 years</button>
+            <button type="button" data-years="0">All</button>
+          </div>
+          <select id="historyAdd" aria-label="Highlight a fund"></select>
+          <div id="historyLegend" class="history-legend"></div>
+        </div>
+        <div id="historyChart"></div>
+        <p id="historyNote" class="filter-status"></p>
+      </section>
+      <div id="fundsTableWrap" class="table-wrap">
         <table id="fundsTable" class="funds-table"><thead><tr></tr></thead><tbody id="fundsRows"><tr><td>Loading funds...</td></tr></tbody></table>
       </div>
     </main>

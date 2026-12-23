@@ -289,8 +289,16 @@ opening a fund never contacts Dataroma. The data is for personal use; Dataroma d
 republishing it. To refresh by hand:
 
 ```bash
-./fetch_funds_to_db.py
+./fetch_funds_to_db.py            # everything
+./fetch_funds_to_db.py --history  # only past quarters that are missing
 ```
+
+"Score Over Time" (a tab on the Funds page and on each fund) and the "Score Change" columns apply the
+run's scores to what each fund held in past quarters, back to 2006 at most. Dataroma keeps the 20
+biggest holdings and their weights for each quarter on one page per fund, read once a quarter (83
+requests) into `fund_history`. The scores are today's, so an old quarter is judged with hindsight;
+companies that no longer exist have no score, and quarters with too little scored are left out. The
+last point can differ a little from the table's score, which counts every holding.
 
 ### Fund returns
 
