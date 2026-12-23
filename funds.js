@@ -369,6 +369,16 @@ function marketLinkTile(shown, key, label, span) {
     value === null ? "Too few funds with returns" : `Correlation ${span}, ${plain(pairs.length)} funds. 0 is no link, 1 is perfect`);
 }
 
+// How much one half of the funds by score beat the US market by, on average.
+function halfTile(label, funds) {
+  const average = (key) => {
+    const beats = funds.map((fund) => fund[key]).filter(has);
+    return { count: beats.length, text: beats.length ? beatText(Math.round(beats.reduce((sum, beat) => sum + beat, 0) / beats.length * 10) / 10) : "--" };
+  };
+  const since = average("since_after_versus"), ten = average("ten_after_versus");
+  return tile(label, since.text, `Average beat since start, ${plain(since.count)} funds<br>10 years: ${ten.text}, ${plain(ten.count)} funds`);
+}
+
 // The average beat of the funds numbered from-to in the # column, as the table is sorted now.
 function renderRange(shown) {
   const typed = ["#fundsRangeFrom", "#fundsRangeTo"].map((id) => Math.floor(Number($(id).value)) || 0);
@@ -403,6 +413,8 @@ function renderTiles(shown) {
   const average = scored.length ? scored.reduce((sum, fund) => sum + fund.score, 0) / scored.length : null;
   const ahead = scored.filter((fund) => fund.score > data.market_score).length;
   const runSize = data.runs.find((run) => run.id === data.run_id)?.scored;
+  const ranked = [...scored].sort((a, b) => b.score - a.score);
+  const half = Math.ceil(ranked.length / 2);
   const top = scored.reduce((best, fund) => (!best || fund.score > best.score ? fund : best), null);
   $("#fundsTiles").innerHTML = [
     tile("Average Fund", one(average), `Weighted score, ${plain(scored.length)} funds below`),
@@ -411,6 +423,8 @@ function renderTiles(shown) {
     tile("Top Fund", top ? one(top.score) : "--", top ? escapeHtml(top.name) : ""),
     marketLinkTile(shown, "since_after_versus", "Score vs Beating Market", "since each fund's start"),
     marketLinkTile(shown, "ten_after_versus", "Score vs Beating Market, 10Y", "over 10 years"),
+    halfTile("Top Half By Score, Beat", ranked.slice(0, half)),
+    halfTile("Bottom Half By Score, Beat", ranked.slice(half)),
   ].join("");
 }
 

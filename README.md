@@ -322,6 +322,9 @@ years are compared.
 "Average beat of funds #" averages those columns for the funds numbered in that range, in whatever
 order the table is sorted. Funds without a return are left out, and the count says how many had one.
 
+The Top Half and Bottom Half tiles split the funds shown by score and average how much each half beat
+the US market by, over the funds that have a return.
+
 Nothing refreshes them. To update one, edit the file, then fill in the market's returns again:
 
 ```bash
