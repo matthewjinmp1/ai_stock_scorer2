@@ -1401,9 +1401,8 @@ function showPortfolioBuilder() {
   const saved = readStoredJson(PORTFOLIO_RULES_STORAGE_KEY) || {};
   restorePortfolioRule(portfolioBaseWeighting, saved.baseWeighting, "market_cap");
   portfolioMarketCapLimit.max = String(successfulCount);
-  // No saved limit means every stock in the run; a run smaller than the saved limit uses all it has.
-  const limit = Math.min(saved.marketCapLimit || successfulCount, successfulCount);
-  restorePortfolioRule(portfolioMarketCapLimit, limit, successfulCount);
+  // Always starts at every stock in the run; the other rules are remembered.
+  portfolioMarketCapLimit.value = String(successfulCount);
   restorePortfolioRule(portfolioMinimumPercentile, saved.minimumPercentile, 50);
   restorePortfolioRule(portfolioMaximumMultiplier, saved.maximumMultiplier, 4);
   updatePortfolioRuleSummary();
@@ -1415,12 +1414,10 @@ function restorePortfolioRule(field, saved, fallback) {
   if (!field.value || !field.checkValidity()) field.value = String(fallback);
 }
 
-// Saves only the setting that changed, so a limit shortened to fit a small run never replaces the saved one.
 function savePortfolioRule(name, field) {
   if (!field.value || !field.checkValidity()) return;
   const saved = readStoredJson(PORTFOLIO_RULES_STORAGE_KEY) || {};
-  if (field === portfolioMarketCapLimit && field.value === field.max) delete saved[name];
-  else saved[name] = field === portfolioBaseWeighting ? field.value : Number(field.value);
+  saved[name] = field === portfolioBaseWeighting ? field.value : Number(field.value);
   try { localStorage.setItem(PORTFOLIO_RULES_STORAGE_KEY, JSON.stringify(saved)); } catch (_error) {}
 }
 
@@ -2036,7 +2033,6 @@ buildPortfolioButton.addEventListener("click", showPortfolioBuilder);
 portfolioBaseWeighting.addEventListener("change", updatePortfolioRuleSummary);
 Object.entries({
   baseWeighting: portfolioBaseWeighting,
-  marketCapLimit: portfolioMarketCapLimit,
   minimumPercentile: portfolioMinimumPercentile,
   maximumMultiplier: portfolioMaximumMultiplier,
 }).forEach(([name, field]) => field.addEventListener("change", () => savePortfolioRule(name, field)));
