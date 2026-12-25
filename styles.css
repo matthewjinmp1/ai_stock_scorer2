@@ -1142,7 +1142,7 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .portfolio-rule-summary { color: var(--muted); font-size: 13px; }
 
 .portfolio-table { min-width: 0; table-layout: fixed; }
-.portfolio-table th[data-table-column="position"] { width: 4%; }
+.portfolio-table th[data-table-column="position"] { width: 60px; }
 .portfolio-table th[data-table-column="company"] { width: 22%; }
 .portfolio-table th[data-table-column="score"] { width: 7%; }
 .portfolio-table th[data-table-column="scorePercentile"] { width: 12%; }

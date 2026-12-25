@@ -310,12 +310,12 @@ const confidenceRunsTable = new DataTable({
   table: document.querySelector(".confidence-table"),
   body: confidenceRunRows,
   columns: [
-    { key: "run", label: "Run", render: (run) => `#${run.id}` },
-    { key: "name", label: "Name", render: (run) => `<strong>${escapeHtml(run.name || `Run #${run.id}`)}</strong>` },
-    { key: "status", label: "Status", render: (run) => `<span class="${statusClass(run.status)}">${escapeHtml(run.status)}</span>` },
-    { key: "progress", label: "Progress", render: (run) => progress(run) },
-    { key: "cost", label: "Cost", render: (run) => formatUsd(run.cost) },
-    { key: "created", label: "Created", render: (run) => createdCell(run) },
+    { key: "run", label: "Run", sort: runSortValues.run, render: (run) => `#${run.id}` },
+    { key: "name", label: "Name", sort: (run) => run.name || `Run #${run.id}`, render: (run) => `<strong>${escapeHtml(run.name || `Run #${run.id}`)}</strong>` },
+    { key: "status", label: "Status", sort: runSortValues.status, render: (run) => `<span class="${statusClass(run.status)}">${escapeHtml(run.status)}</span>` },
+    { key: "progress", label: "Progress", sort: runSortValues.progress, render: (run) => progress(run) },
+    { key: "cost", label: "Cost", sort: runSortValues.cost, render: (run) => formatUsd(run.cost) },
+    { key: "created", label: "Created", sort: runSortValues.created, render: (run) => createdCell(run) },
     { key: "pin", label: "Pin", cellClass: "table-action-cell", render: (run) => `<button class="table-action-button confidence-pin-button" type="button" data-pin-confidence-run="${run.id}" ${run.pinned ? "disabled" : ""}>${run.pinned ? "Pinned" : "Pin"}</button>` },
   ],
 });

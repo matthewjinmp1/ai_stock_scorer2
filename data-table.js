@@ -31,6 +31,24 @@ export function columnWidthCss(tableSelector, widths, keys) {
     .join("\n");
 }
 
+const isEmpty = (value) => value === null || value === undefined || value === "" || Number.isNaN(value);
+
+// Rows ordered by valueOf(row): text alphabetically, everything else by size. Empty cells stay
+// at the bottom either way, and equal rows keep the order they came in.
+export function sortedRows(rows, valueOf, direction) {
+  const sign = direction === "asc" ? 1 : -1;
+  return rows
+    .map((row) => ({ row, value: valueOf(row) }))
+    .sort((left, right) => {
+      const a = left.value, b = right.value;
+      if (isEmpty(a) || isEmpty(b)) return isEmpty(a) - isEmpty(b);
+      return sign * (typeof a === "string" || typeof b === "string"
+        ? String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true })
+        : a - b);
+    })
+    .map(({ row }) => row);
+}
+
 const MIN_COLUMN_WIDTH = 40;
 let resizableTables = 0;
 
@@ -76,6 +94,9 @@ function bindColumnDrag(headRow, move) {
   }, true);
 }
 
+// Sorting: give a column `sort` (row => value) and the table sorts itself and remembers the
+// choice. A page that sorts elsewhere (e.g. on the server, across pages) passes `onSort` and
+// gives its columns a `sortKey` instead.
 export class DataTable {
   constructor({
     table,
@@ -91,6 +112,7 @@ export class DataTable {
     loadPreferences = null,
     savePreferences = null,
     onSort = null,
+    defaultSort = null,
     onRowClick = null,
     statusElement = null,
     rowDetail = null,
@@ -109,6 +131,7 @@ export class DataTable {
     // Column widths set by dragging a header's right edge, saved per table (and view).
     this.widthStorageKey = widthStorageKey || `table-widths:${location.pathname}:${this.body?.id || table?.id || table?.className}`;
     this.widthState = new Map();
+    this.sortStorageKey = `table-sort:${location.pathname}:${this.body?.id || table?.id || table?.className}`;
     if (table) {
       resizableTables += 1;
       table.dataset.resizeId = String(resizableTables);
@@ -125,8 +148,9 @@ export class DataTable {
     this.scope = "default";
     this.context = {};
     this.rows = [];
+    this.givenRows = [];
     this.emptyMessage = "No rows.";
-    this.sortState = null;
+    this.sortState = onSort ? null : this.readSort() || defaultSort;
     this.preferenceState = new Map();
     this.saveTimers = new Map();
     this.bindEvents();
@@ -239,19 +263,50 @@ export class DataTable {
     this.render();
   }
 
+  readSort() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.sortStorageKey));
+      if (this.columnMap.get(saved?.key)?.sort && ["asc", "desc"].includes(saved.direction)) return saved;
+    } catch (_error) {
+      // The default order remains.
+    }
+    return null;
+  }
+
+  sortRows() {
+    const column = this.onSort ? null : this.columnMap.get(this.sortState?.key);
+    this.rows = column?.sort ? sortedRows(this.givenRows, column.sort, this.sortState.direction) : this.givenRows;
+  }
+
+  // First click: text A to Z, numbers biggest first (or the column's own sortFirst).
+  // Clicking again only flips the direction.
+  sortBy(key) {
+    const column = this.columnMap.get(key);
+    if (this.sortState?.key === key) {
+      this.sortState = { key, direction: this.sortState.direction === "asc" ? "desc" : "asc" };
+    } else {
+      const sample = this.givenRows.map(column.sort).find((value) => !isEmpty(value));
+      this.sortState = { key, direction: column.sortFirst || (typeof sample === "string" ? "asc" : "desc") };
+    }
+    try { localStorage.setItem(this.sortStorageKey, JSON.stringify(this.sortState)); } catch (_error) { /* this page only */ }
+    this.sortRows();
+    this.render();
+  }
+
   setSortState(sortState) {
     this.sortState = sortState;
     this.renderHeader();
   }
 
   setRows(rows, { emptyMessage = "No rows." } = {}) {
-    this.rows = Array.isArray(rows) ? rows : [];
+    this.givenRows = Array.isArray(rows) ? rows : [];
+    this.sortRows();
     this.emptyMessage = emptyMessage;
     this.render();
   }
 
   setLoading(message = "Loading...") {
-    this.rows = [];
+    this.rows = this.givenRows = [];
     this.emptyMessage = message;
     this.render();
   }
@@ -323,7 +378,7 @@ export class DataTable {
     if (!this.headRow) return;
     const html = this.visibleColumns()
       .map((column) => {
-        const sortKey = column.sortKey;
+        const sortKey = this.onSort ? column.sortKey : column.sort && column.key;
         const active = sortKey && this.sortState?.key === sortKey;
         const ariaSort = active
           ? this.sortState.direction === "asc" ? "ascending" : "descending"
@@ -473,7 +528,7 @@ export class DataTable {
     this.headRow?.addEventListener("click", (event) => {
       if (event.target.closest("[data-table-resize]") || Date.now() - (this.resizeEndedAt || 0) < 300) return;
       const button = event.target.closest("[data-table-sort]");
-      if (button && this.onSort) this.onSort(button.dataset.tableSort);
+      if (button) (this.onSort || ((key) => this.sortBy(key)))(button.dataset.tableSort);
     });
     this.body?.addEventListener("click", (event) => {
       if (!this.onRowClick || event.target.closest("button, a, input, select, textarea")) return;

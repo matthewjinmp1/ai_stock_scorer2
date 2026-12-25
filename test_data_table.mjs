@@ -19,3 +19,14 @@ test('resized columns get fixed widths and unsized or hidden ones are left alone
   assert.doesNotMatch(css, /industry|gone/);
   assert.equal(columnWidthCss('t', {}, ['a']), '');
 });
+
+test('sorting handles text, numbers, empty cells and ties', async () => {
+  const { sortedRows } = await import('./data-table.js');
+  const rows = [{ id: 1, n: 5, t: 'beta' }, { id: 2, n: null, t: '' }, { id: 3, n: 40, t: 'Alpha' }, { id: 4, n: 5, t: 'gamma' }, { id: 5, n: 0, t: 'alpha 10' }];
+  const ids = (key, direction) => sortedRows(rows, (row) => row[key], direction).map((row) => row.id);
+  assert.deepEqual(ids('n', 'desc'), [3, 1, 4, 5, 2]);
+  assert.deepEqual(ids('n', 'asc'), [5, 1, 4, 3, 2]);
+  assert.deepEqual(ids('t', 'asc'), [3, 5, 1, 4, 2]);
+  assert.deepEqual(ids('t', 'desc'), [4, 1, 5, 3, 2]);
+  assert.deepEqual(rows.map((row) => row.id), [1, 2, 3, 4, 5]);
+});

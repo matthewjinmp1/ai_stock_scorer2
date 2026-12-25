@@ -34,6 +34,7 @@ window.addEventListener("hashchange", () => {
 
 const formatUsd = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
 const positionCell = (shares, cents) => shares == null ? "—" : `<strong>${cents == null ? "—" : formatUsd(cents)}</strong><span class="ticker">${formatNumber(shares, 4)} shares</span>`;
+const targetCents = row => row.currentCents == null || row.buyCents == null ? null : row.currentCents + row.buyCents;
 const ibkrTable = new DataTable({
   table: document.querySelector(".ibkr-table"),
   body: ibkrRows,
@@ -43,20 +44,21 @@ const ibkrTable = new DataTable({
   resetOrderButton: document.querySelector("#resetIbkrColumnOrderButton"),
   storageKey: "ibkr-table-columns",
   orderStorageKey: "ibkr-table-column-order",
+  defaultSort: { key: "position", direction: "asc" },
   statusElement: ibkrStatus,
   columns: [
-    { key: "position", label: "#", configurable: false, pinned: "start", render: (row) => row.index + 1 },
-    { key: "company", label: "Company", render: ({holding, order}) => {
+    { key: "position", label: "#", configurable: false, pinned: "start", sort: (row) => row.index, sortFirst: "asc", render: (row) => row.index + 1 },
+    { key: "company", label: "Company", sort: ({holding}) => holding.company_name || holding.ticker, render: ({holding, order}) => {
       const logo = holding.logo ? `<img class="logo" src="${escapeHtml(holding.logo)}" alt="" loading="lazy" onerror="this.hidden=true" />` : "";
       return `<div class="company-cell">${logo}<div><strong class="company-name">${escapeHtml(holding.company_name || holding.ticker)}</strong><span class="ticker">${escapeHtml(order.symbol)}</span>${!order.supported ? '<span class="ticker">Non-US: excluded</span>' : ""}</div></div>`;
     } },
-    { key: "score", label: "Score", render: ({holding}) => `<strong>${formatNumber(holding.score)}</strong>` },
-    { key: "scorePercentile", label: "Score percentile", render: ({holding}) => `${formatNumber(holding.score_percentile, 1)}%` },
-    { key: "weight", label: "Target weight", render: ({order}) => `${formatNumber(order.weight, 4)}%` },
-    { key: "current", label: "Current position", render: (row) => positionCell(row.current, row.currentCents) },
-    { key: "buy", label: "+ Buy amount", render: (row) => positionCell(row.buy, row.buyCents) },
-    { key: "target", label: "= Target position", render: (row) => positionCell(row.current == null ? null : row.current + row.buy, row.currentCents == null || row.buyCents == null ? null : row.currentCents + row.buyCents) },
-    { key: "limitPrice", label: "Limit price (USD)", render: ({price, priced}) => priced ? `<strong>${formatUsd(Math.round(limitPriceFor(price) * 100))}</strong><span class="ticker">fetched ${formatUsd(Math.round(price * 100))}</span>` : "—" },
+    { key: "score", label: "Score", sort: ({holding}) => holding.score, render: ({holding}) => `<strong>${formatNumber(holding.score)}</strong>` },
+    { key: "scorePercentile", label: "Score percentile", sort: ({holding}) => holding.score_percentile, render: ({holding}) => `${formatNumber(holding.score_percentile, 1)}%` },
+    { key: "weight", label: "Target weight", sort: ({order}) => order.weight, render: ({order}) => `${formatNumber(order.weight, 4)}%` },
+    { key: "current", label: "Current position", sort: (row) => row.currentCents, render: (row) => positionCell(row.current, row.currentCents) },
+    { key: "buy", label: "+ Buy amount", sort: (row) => row.buyCents, render: (row) => positionCell(row.buy, row.buyCents) },
+    { key: "target", label: "= Target position", sort: targetCents, render: (row) => positionCell(row.current == null ? null : row.current + row.buy, targetCents(row)) },
+    { key: "limitPrice", label: "Limit price (USD)", sort: ({price, priced}) => priced ? price : null, render: ({price, priced}) => priced ? `<strong>${formatUsd(Math.round(limitPriceFor(price) * 100))}</strong><span class="ticker">fetched ${formatUsd(Math.round(price * 100))}</span>` : "—" },
   ],
 });
 
@@ -227,6 +229,7 @@ const portfolioTable = new DataTable({
   resetOrderButton: resetColumnOrderButton,
   storageKey: PORTFOLIO_COLUMN_STORAGE_KEY,
   orderStorageKey: PORTFOLIO_COLUMN_ORDER_STORAGE_KEY,
+  defaultSort: { key: "position", direction: "asc" },
   statusElement: statusEl,
   loadPreferences: async () => {
     const response = await fetch("/api/preferences/portfolio-table-columns");
@@ -242,10 +245,11 @@ const portfolioTable = new DataTable({
     if (!response.ok) throw new Error("Unable to save portfolio table columns.");
   },
   columns: [
-    { key: "position", label: "#", render: (holding) => formatNumber(holding.position, 0) },
+    { key: "position", label: "#", sort: (holding) => holding.position, sortFirst: "asc", render: (holding) => formatNumber(holding.position, 0) },
     {
       key: "company",
       label: "Company",
+      sort: (holding) => holding.company_name,
       render: (holding) => {
         const logo = holding.logo
           ? `<img class="logo" src="${escapeHtml(holding.logo)}" alt="" loading="lazy" onerror="this.hidden=true" />`
@@ -255,13 +259,14 @@ const portfolioTable = new DataTable({
         )}</strong><span class="ticker">${escapeHtml(holding.ticker)}</span></div></div>`;
       },
     },
-    { key: "score", label: "Score", render: (holding) => `<strong>${formatNumber(holding.score)}</strong>` },
-    { key: "scorePercentile", label: "Score Percentile", render: (holding) => `${formatNumber(holding.score_percentile, 1)}%` },
-    { key: "marketCap", label: "Market Cap", render: (holding) => formatMarketCap(holding.market_cap_value) },
-    { key: "multiplier", label: "Score Multiplier", render: (holding) => `${formatNumber(holding.score_multiplier, 2)}x` },
+    { key: "score", label: "Score", sort: (holding) => holding.score, render: (holding) => `<strong>${formatNumber(holding.score)}</strong>` },
+    { key: "scorePercentile", label: "Score Percentile", sort: (holding) => holding.score_percentile, render: (holding) => `${formatNumber(holding.score_percentile, 1)}%` },
+    { key: "marketCap", label: "Market Cap", sort: (holding) => holding.market_cap_value, render: (holding) => formatMarketCap(holding.market_cap_value) },
+    { key: "multiplier", label: "Score Multiplier", sort: (holding) => holding.score_multiplier, render: (holding) => `${formatNumber(holding.score_multiplier, 2)}x` },
     {
       key: "adjustedMarketCap",
       label: "Adjusted Weight Basis",
+      sort: (holding) => holding.adjusted_weighting_value ?? holding.adjusted_market_cap,
       render: (holding, _index, context) => {
         const value = holding.adjusted_weighting_value ?? holding.adjusted_market_cap;
         if (context.baseWeighting === "equal") return `${formatNumber(value, 2)}x`;
@@ -270,8 +275,8 @@ const portfolioTable = new DataTable({
         return formatMarketCap(value);
       },
     },
-    { key: "weight", label: "Weight", cellClass: "portfolio-weight", render: (holding) => `${formatNumber(holding.portfolio_weight, 4)}%` },
-    { key: "weightUplift", label: "Weight Uplift", cellClass: "portfolio-weight", render: (holding) => `${formatNumber(holding.weight_uplift, 2)}x` },
+    { key: "weight", label: "Weight", cellClass: "portfolio-weight", sort: (holding) => holding.portfolio_weight, render: (holding) => `${formatNumber(holding.portfolio_weight, 4)}%` },
+    { key: "weightUplift", label: "Weight Uplift", cellClass: "portfolio-weight", sort: (holding) => holding.weight_uplift, render: (holding) => `${formatNumber(holding.weight_uplift, 2)}x` },
   ],
 });
 

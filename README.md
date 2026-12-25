@@ -10,6 +10,9 @@ IBKR order baskets. Runs at http://localhost:3001.
   `common.js` and `theme.js`; all styling is in `styles.css` with light and dark tokens.
 - The Runs and Starred tabs are sortable, searchable tables (click a header to sort,
   again to flip). Stars toggle right in the table.
+- Every table is the same shared one (`data-table.js`): column picker, drag to reorder, resize and
+  sorting. A column with `sort: (row) => value` is sortable, and the choice is remembered. The
+  scoring queue is the exception: it stays in the order it runs.
 - Every table's columns can be resized by dragging the right edge of a header
   (double-click the edge to go back to the automatic width). Widths are saved per table
   and synced across devices with the other settings.

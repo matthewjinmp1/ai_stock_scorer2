@@ -290,20 +290,22 @@ const providerStatsTable = new DataTable({
     }
   },
   columns: [
-    { key: "provider", label: "Provider", headerClass: "provider-name-column", cellClass: "provider-name-column", render: (row) => `<span class="provider-name">${escapeHtml(row.provider)}</span>` },
-    { key: "requests", label: "Requests", render: (row) => formatNumber(row.request_count) },
-    { key: "stocks", label: "Stocks", render: (row) => formatNumber(row.stock_count) },
+    { key: "provider", label: "Provider", headerClass: "provider-name-column", cellClass: "provider-name-column", sort: (row) => row.provider, render: (row) => `<span class="provider-name">${escapeHtml(row.provider)}</span>` },
+    { key: "requests", label: "Requests", sort: (row) => row.request_count, render: (row) => formatNumber(row.request_count) },
+    { key: "stocks", label: "Stocks", sort: (row) => row.stock_count, render: (row) => formatNumber(row.stock_count) },
     {
       key: "success",
       label: "Success",
+      sort: (row) => row.success_rate_percent,
       render: (row) => `${formatNumber(row.successful_request_count)}/${formatNumber(row.request_count)} (${formatPercent(row.success_rate_percent)})`,
     },
-    { key: "tokens", label: "Total Tokens", render: (row) => formatNumber(row.total_tokens) },
-    { key: "reasoning", label: "Reasoning Tokens", render: (row) => formatNumber(row.reasoning_tokens) },
-    { key: "cost", label: "Cost", render: (row) => formatUsd(row.cost) },
+    { key: "tokens", label: "Total Tokens", sort: (row) => row.total_tokens, render: (row) => formatNumber(row.total_tokens) },
+    { key: "reasoning", label: "Reasoning Tokens", sort: (row) => row.reasoning_tokens, render: (row) => formatNumber(row.reasoning_tokens) },
+    { key: "cost", label: "Cost", sort: (row) => row.cost, render: (row) => formatUsd(row.cost) },
     {
       key: "costPerMillion",
       label: "Cost / 1M Tokens",
+      sort: (row) => row.cost_per_million_tokens,
       render: (row) => row.cost_per_million_tokens === null || row.cost_per_million_tokens === undefined
         ? "--"
         : `$${Number(row.cost_per_million_tokens).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`,
@@ -311,22 +313,25 @@ const providerStatsTable = new DataTable({
     {
       key: "inputCostPerMillion",
       label: "Input Cost / 1M",
+      sort: (row) => row.input_cost_per_million_tokens,
       render: (row) => formatCostPerMillion(row.input_cost_per_million_tokens),
     },
     {
       key: "outputCostPerMillion",
       label: "Output Cost / 1M",
+      sort: (row) => row.output_cost_per_million_tokens,
       render: (row) => formatCostPerMillion(row.output_cost_per_million_tokens),
     },
-    { key: "latency", label: "Avg Time", render: (row) => formatCompactSeconds(row.average_latency_ms) },
+    { key: "latency", label: "Avg Time", sort: (row) => row.average_latency_ms, render: (row) => formatCompactSeconds(row.average_latency_ms) },
     {
       key: "trace",
       label: "Trace Visible",
+      sort: (row) => row.successful_request_count ? row.reasoning_trace_visible_percent : null,
       render: (row) => row.successful_request_count
         ? `${formatNumber(row.reasoning_trace_visible_count)}/${formatNumber(row.successful_request_count)} (${formatPercent(row.reasoning_trace_visible_percent)})`
         : "--",
     },
-    { key: "cache", label: "Cache Hits", render: (row) => formatNumber(row.cache_hit_count) },
+    { key: "cache", label: "Cache Hits", sort: (row) => row.cache_hit_count, render: (row) => formatNumber(row.cache_hit_count) },
   ],
 });
 
