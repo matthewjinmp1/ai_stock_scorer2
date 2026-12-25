@@ -1169,6 +1169,13 @@ table:has(th.stock-extra-column) [data-table-column="company"] { min-width: 170p
 }
 .portfolio-table th { white-space: normal; overflow: visible; text-overflow: clip; }
 .portfolio-weight { font-weight: 650; }
+.cap-range-table { width: 100%; }
+.cap-range-table th[data-table-column="range"] { width: 170px; }
+.cap-range-table th[data-table-column="stocks"] { width: 90px; }
+.cap-range-table td { font-variant-numeric: tabular-nums; }
+.share-bar { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.share-bar i { flex: 0 1 calc(100% - 56px); min-width: 0; }
+.share-bar b { display: block; min-width: 1px; height: 14px; border-radius: 0 4px 4px 0; background: var(--accent); }
 
 .ibkr-dashboard { margin-bottom: 16px; }
 .ibkr-dashboard > p { max-width: 980px; }
@@ -1224,6 +1231,14 @@ table:has(th.stock-extra-column) [data-table-column="company"] { min-width: 170p
   }
   .portfolio-table td::before { content: attr(data-label); color: var(--muted); font-size: 12px; text-align: left; }
   .portfolio-table .company-cell { justify-content: flex-end; text-align: left; }
+  /* All four columns fit a phone, with each number above its bar. */
+  table.cap-range-table.cap-range-table { min-width: 0; table-layout: fixed; }
+  .cap-range-table th[data-table-column="range"] { width: 34%; }
+  .cap-range-table th[data-table-column="stocks"] { width: 18%; }
+  .cap-range-table :is(th, td) { padding-left: 8px; padding-right: 8px; white-space: normal; }
+  .share-bar { flex-direction: column-reverse; align-items: stretch; gap: 3px; min-width: 0; }
+  .share-bar i { flex: none; }
+  .share-bar b { height: 8px; }
 }
 
 @media (max-width: 520px) {

@@ -1,5 +1,6 @@
 import { DataTable } from "./data-table.js";
 import { createStockColumns } from "./stock-columns.js";
+import { marketCapRanges } from "./market-cap-ranges.js";
 import { escapeHtml, mountHeader } from "./common.js";
 import { draftOrders, allocateOrders, allocateBuysOverPositions, limitPriceFor, LIMIT_BUFFER_PERCENT } from "./ibkr-export.mjs";
 
@@ -13,9 +14,27 @@ const ibkrRows = document.querySelector("#ibkrOrders");
 const ibkrStatus = document.querySelector("#ibkrStatus");
 const saveIbkrButton = document.querySelector("#saveIbkr");
 
+// The tab last looked at: the holdings, or how they spread across market cap ranges.
+const PORTFOLIO_TAB_KEY = "ai-stock-scorer-portfolio-tab";
+const portfolioTabs = [...document.querySelectorAll("[data-portfolio-tab]")];
+let portfolioTab = localStorage.getItem(PORTFOLIO_TAB_KEY) === "caps" ? "caps" : "holdings";
+portfolioTabs.forEach((tab) => tab.addEventListener("click", () => {
+  portfolioTab = tab.dataset.portfolioTab;
+  localStorage.setItem(PORTFOLIO_TAB_KEY, portfolioTab);
+  showPortfolioView();
+}));
+
 function showPortfolioView() {
   const exporting = Boolean(exportPortfolio) && window.location.hash === "#ibkr";
-  document.querySelectorAll("[data-portfolio-view]").forEach(element => { element.hidden = exporting; });
+  document.querySelectorAll("[data-portfolio-view]").forEach(element => {
+    const tab = element.dataset.portfolioView; // empty: shown with either tab
+    element.hidden = exporting || Boolean(tab && tab !== portfolioTab);
+  });
+  portfolioTabs.forEach((tab) => {
+    const active = tab.dataset.portfolioTab === portfolioTab;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
   document.querySelector("#ibkrExport").hidden = !exporting;
   if (exportPortfolio) document.title = `${exportPortfolio.name} - ${exporting ? "Export to IBKR" : "Portfolio"}`;
 }
@@ -301,6 +320,29 @@ const portfolioTable = new DataTable({
 });
 portfolioStockColumns.attach(portfolioTable);
 
+// Both bar columns share one scale, so their bars can be compared with each other.
+function shareBar(percent, { longest }) {
+  const text = percent > 0 && percent < 0.1 ? "<0.1%" : `${formatNumber(percent, 1)}%`;
+  return `<div class="share-bar"><i><b style="width:${longest ? percent / longest * 100 : 0}%"></b></i><span>${text}</span></div>`;
+}
+const capRangeTable = new DataTable({
+  table: document.querySelector(".cap-range-table"),
+  body: document.querySelector("#capRangeRows"),
+  selector: document.querySelector("#capRangeColumnSelector"),
+  selectorOptions: document.querySelector("#capRangeColumnSelectorOptions"),
+  resetColumnsButton: document.querySelector("#resetCapRangeColumnsButton"),
+  resetOrderButton: document.querySelector("#resetCapRangeColumnOrderButton"),
+  storageKey: "portfolio-cap-range-columns",
+  defaultSort: { key: "range", direction: "desc" },
+  statusElement: statusEl,
+  columns: [
+    { key: "range", label: "Market Cap", sort: (row) => row.floor, render: (row) => escapeHtml(row.label) },
+    { key: "stocks", label: "Stocks", sort: (row) => row.stocks, render: (row) => formatNumber(row.stocks, 0) },
+    { key: "stockPercent", label: "% of Stocks", sort: (row) => row.stockPercent, render: (row, _index, context) => shareBar(row.stockPercent, context) },
+    { key: "weightPercent", label: "% of Weight", sort: (row) => row.weightPercent, render: (row, _index, context) => shareBar(row.weightPercent, context) },
+  ],
+});
+
 const BASE_WEIGHTINGS = {
   market_cap: { label: "Market Cap", phrase: "market-cap" },
   sqrt_market_cap: { label: "√ Market Cap", phrase: "square-root-of-market-cap" },
@@ -334,6 +376,10 @@ function renderPortfolio(portfolio) {
   });
   portfolioTable.setContext({ baseWeighting });
   portfolioTable.setRows(portfolio.holdings, { emptyMessage: "No holdings match these portfolio rules." });
+  document.querySelector("#holdingsTabCount").textContent = formatNumber(portfolio.holdings.length, 0);
+  const ranges = marketCapRanges(portfolio.holdings);
+  capRangeTable.setContext({ longest: Math.max(0, ...ranges.flatMap((row) => [row.stockPercent, row.weightPercent])) });
+  capRangeTable.setRows(ranges, { emptyMessage: "No holdings match these portfolio rules." });
   statusEl.textContent = "";
   showPortfolioView();
 }

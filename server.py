@@ -5772,6 +5772,7 @@ def watched_signature():
         "theme.js",
         "data-table.js",
         "stock-columns.js",
+        "market-cap-ranges.js",
         "run-compare.js",
         "start_server.sh",
     ]

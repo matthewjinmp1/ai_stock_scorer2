@@ -46,3 +46,14 @@ test('stock columns fill in only what a table lacks, all switched off', async ()
   assert.equal(own.value({ ticker: 'AAA', price: '$1,234.50' }, 'price'), 1234.5);
   assert.equal(priceNumber(''), null);
 });
+
+test('market cap ranges count stocks and weight, dropping only the empty ends', async () => {
+  const { marketCapRanges } = await import('./market-cap-ranges.js');
+  const holding = (market_cap_value, portfolio_weight) => ({ market_cap_value, portfolio_weight });
+  const rows = marketCapRanges([holding(1e12, 50), holding(60e9, 30), holding(5e9, 10), holding(6e9, 10)]);
+  assert.deepEqual(rows.map((row) => [row.label, row.stocks, row.stockPercent, row.weightPercent]), [
+    ['$1 T and up', 1, 25, 50], ['$200 B – $1 T', 0, 0, 0], ['$50 B – $200 B', 1, 25, 30],
+    ['$20 B – $50 B', 0, 0, 0], ['$10 B – $20 B', 0, 0, 0], ['$5 B – $10 B', 2, 50, 20]]);
+  assert.deepEqual(marketCapRanges([holding(null, 100)]).map((row) => row.label), ['Unknown']);
+  assert.deepEqual(marketCapRanges([]), []);
+});
