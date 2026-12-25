@@ -208,8 +208,11 @@ RUN_TABLE_COLUMN_KEYS = (
     "confidence",
     "company",
     "marketCap",
+    "capRank",
+    "price",
     "industry",
     "description",
+    "country",
     "model",
     "input",
     "response",
@@ -263,6 +266,10 @@ PORTFOLIO_TABLE_COLUMN_KEYS = (
     "adjustedMarketCap",
     "weight",
     "weightUplift",
+    # Every other stock column (stock-columns.js), off until picked.
+    "rank", "confidence", "capRank", "price", "industry", "description", "country", "model", "input",
+    "response", "reasoning", "total", "budget", "time", "cost", "conclusion", "search", "chart",
+    "dashboard", "sec", "actions",
 )
 PORTFOLIO_TABLE_COLUMNS_PREFERENCE_KEY = "portfolio_table_columns"
 PORTFOLIO_TABLE_COLUMN_ORDER_PREFERENCE_KEY = "portfolio_table_column_order"
@@ -1869,7 +1876,9 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
         "marketCapValue": "market_cap_value",
         "country": "country COLLATE NOCASE",
         "industry": "first_industry IS NULL, first_industry COLLATE NOCASE",
+        "price": "price_number(price) IS NULL, price_number(price)",
     }
+    sort_values = company_sort_values(sort_key)
     sort_column = sort_columns.get(sort_key, "rank")
     where_parts = ["1 = 1"]
     parameters = []
@@ -1894,6 +1903,11 @@ def paginated_companies(page=1, page_size=100, query="", sort_key="rank", direct
 
     with db_connect() as connection:
         connection.create_function("word_match", 2, _sql_word_match, deterministic=True)
+        connection.create_function("price_number", 1, price_number, deterministic=True)
+        if sort_values is not None:
+            # Stocks without a value stay last whichever way the column is sorted.
+            connection.create_function("sort_value", 1, sort_values.get)
+            sort_column = "sort_value(ticker) IS NULL, sort_value(ticker)"
         universe_total = connection.execute("SELECT COUNT(*) FROM companies").fetchone()[0] - len(inactive)
         total = connection.execute(
             f"SELECT COUNT(*) FROM companies WHERE {where_clause}", parameters
@@ -3432,6 +3446,14 @@ def export_ibkr_basket(payload):
     return {"path": str(path), "riskNavigatorPath": str(risk_navigator_path), "filename": filename, "orderCount": len(rows), "estimatedValue": str(total), **schedule}
 
 
+def price_number(price):
+    """"$1,234.50" as 1234.5, or None."""
+    try:
+        return float(re.sub(r"[^0-9.]", "", str(price or "")))
+    except ValueError:
+        return None
+
+
 def _run_result_sort_value(result, key):
     values = {
         "scoreRank": result.get("scoreRank"),
@@ -3440,6 +3462,9 @@ def _run_result_sort_value(result, key):
         "confidence": result.get("confidence_score"),
         "company": f"{result.get('company_name') or ''} {result.get('ticker') or ''}".lower(),
         "marketCap": result.get("market_cap_value"),
+        "capRank": result.get("rank"),
+        "price": price_number(result.get("price")),
+        "country": (result.get("country") or "").lower(),
         "industry": (result.get("industry") or "").lower(),
         "model": (result.get("model") or "").lower(),
         "inputTokens": result.get("prompt_tokens"),
@@ -3613,6 +3638,76 @@ def compare_runs(run_id, other_id):
         **score_agreement([(float(row["score"]), float(row["other_score"])) for row in rows]),
         "stocks": rows,
     }
+
+
+STOCK_INFO_LIMIT = 5000
+# What a run knows about a stock: /api/stock-info's name for it, and the run result's.
+RUN_STOCK_FIELDS = {
+    "rank": "scoreRank", "score": "score", "scorePercentile": "score_percentile", "model": "model",
+    "input": "prompt_tokens", "response": "response_tokens", "reasoning": "reasoning_tokens",
+    "total": "total_tokens", "budget": "token_budget_used_percent", "time": "duration_ms", "cost": "cost",
+}
+
+
+def stock_info_run(run_id=None):
+    """(run id, {ticker: result}) for a run's successful scores, each with its rank in the run.
+    Without a run id, the newest full run (the one the Funds page starts with)."""
+    if run_id is None:
+        with db_connect() as connection:
+            run_id = funds.default_run_id(funds.scored_runs(connection))
+    run = get_run(run_id, include_raw_response=False) if run_id is not None else None
+    if not run:
+        return None, {}
+    scored = [row for row in run["results"] if row.get("score") is not None and not row.get("error")]
+    for index, row in enumerate(scored, 1):
+        row["scoreRank"] = index
+    return {"id": run["id"], "name": run["name"] or ""}, {row["ticker"]: row for row in scored}
+
+
+def stock_info(tickers, run_id=None):
+    """Every shared stock column's value for the given tickers (see stock-columns.js)."""
+    if not isinstance(tickers, list) or not all(isinstance(ticker, str) for ticker in tickers):
+        raise ValueError("Tickers must be a list.")
+    tickers = list(dict.fromkeys(tickers))
+    if len(tickers) > STOCK_INFO_LIMIT:
+        raise ValueError(f"Ask for at most {STOCK_INFO_LIMIT:,} stocks at a time.")
+    run, results = stock_info_run(run_id)
+    if run_id is not None and not run:
+        raise ValueError("Run not found.")
+    confidence = confidence_scores_for_run(pinned_confidence_run_id())
+    with db_connect() as connection:
+        companies = {row["ticker"]: row for row in connection.execute(
+            "SELECT ticker, rank, market_cap_value, price, country FROM companies "
+            f"WHERE ticker IN ({', '.join('?' for _ in tickers)})", tickers)} if tickers else {}
+        industries = industries_for_tickers(connection, tickers)
+        descriptions = descriptions_for_tickers(connection, tickers)
+    if run:
+        add_conclusions(run["id"], [results[ticker] for ticker in tickers if ticker in results])
+    stocks = {}
+    for ticker in tickers:
+        stock = {}
+        if ticker in companies:
+            company = companies[ticker]
+            stock.update(capRank=company["rank"], marketCap=company["market_cap_value"], price=company["price"],
+                         country=company["country"], industry=industries.get(ticker, ""),
+                         description=descriptions.get(ticker, ""), confidence=confidence.get(ticker.upper()))
+        if ticker in results:
+            stock.update({key: results[ticker].get(field) for key, field in RUN_STOCK_FIELDS.items()},
+                         conclusion=results[ticker].get("conclusion"))
+        if stock:
+            stocks[ticker] = stock
+    return {"run": run, "stocks": stocks}
+
+
+def company_sort_values(sort_key):
+    """{ticker: value} for a Companies column that is not in the companies table itself, or None."""
+    if sort_key == "confidence":
+        return confidence_scores_for_run(pinned_confidence_run_id())
+    field = {"runRank": "rank", "runScore": "score", "runScorePercentile": "scorePercentile"}.get(sort_key, sort_key)
+    if field not in RUN_STOCK_FIELDS or sort_key in ("rank", "score", "scorePercentile"):
+        return None
+    _run, results = stock_info_run()
+    return {ticker: result.get(RUN_STOCK_FIELDS[field]) for ticker, result in results.items()}
 
 
 def paginated_run(run_id, page=1, page_size=100, view="ranking", sort_key="scoreRank",
@@ -5676,6 +5771,8 @@ def watched_signature():
         "common.js",
         "theme.js",
         "data-table.js",
+        "stock-columns.js",
+        "run-compare.js",
         "start_server.sh",
     ]
     signature = []
@@ -6036,6 +6133,14 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(payload, 502 if "error" in payload else 200)
             except (subprocess.SubprocessError, ValueError, OSError):
                 self.send_json({"error": "Unable to read cash. Check TWS is logged in with its API enabled on port 7496."}, 502)
+            return
+        if parsed.path == "/api/stock-info":
+            try:
+                payload = self.read_json()
+                run_id = payload.get("runId")
+                self.send_json(stock_info(payload.get("tickers"), int(run_id) if run_id is not None else None))
+            except (TypeError, ValueError) as exc:
+                self.send_json({"error": str(exc)}, 400)
             return
         if parsed.path == "/api/portfolios/ibkr-prices":
             try:

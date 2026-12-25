@@ -1,6 +1,7 @@
 // Run page, Compare tab: how closely this run's scores agree with another run's on the stocks
 // both scored. The server does the matching and the correlations (/api/runs/<id>/compare).
 import { DataTable, bindTablePagination } from "./data-table.js";
+import { createStockColumns } from "./stock-columns.js";
 import { escapeHtml, fetchJson, industryCell, searchMatches } from "./common.js";
 
 const PICK_KEY = "run-compare-with"; // { run id: the run it was last compared with }
@@ -49,6 +50,13 @@ export function createRunCompare({ responseUrl, resultCompanyCell, formatMarketC
     return `<a class="details-link" href="${escapeHtml(url.pathname + url.search)}">${escapeHtml(label)}</a>`;
   };
 
+  const extraColumns = createStockColumns({
+    existing: ["score", "rank", "marketCap", "industry"],
+    name: (row) => row.company,
+    runId: () => data?.run_id,
+    allRows: () => data?.stocks || [],
+    refresh: () => renderTable(),
+  });
   const columns = [
     { key: "company", label: "Company", sortKey: "company", render: (row) => resultCompanyCell({ ...row, company_name: row.company }) },
     { key: "score", label: "This Score", sortKey: "score", render: (row) => `<strong>${plain(row.score)}</strong>` },
@@ -61,6 +69,7 @@ export function createRunCompare({ responseUrl, resultCompanyCell, formatMarketC
     { key: "industry", label: "Industry", sortKey: "industry", render: (row) => industryCell(row.industry) },
     { key: "answer", label: "This Answer", cellClass: "search-cell", render: (row) => answerLink(data.run_id, row.ticker, "Open") },
     { key: "otherAnswer", label: "Other Answer", cellClass: "search-cell", render: (row) => answerLink(data.other_id, row.ticker, "Open") },
+    ...extraColumns.columns,
   ];
 
   const table = new DataTable({
@@ -76,13 +85,15 @@ export function createRunCompare({ responseUrl, resultCompanyCell, formatMarketC
     onSort: (key) => {
       sort = sort.key === key
         ? { key, direction: sort.direction === "asc" ? "desc" : "asc" }
-        : { key, direction: ["company", "industry", "rank", "other_rank"].includes(key) ? "asc" : "desc" };
+        : { key, direction: extraColumns.has(key) ? extraColumns.firstDirection(key) : ["company", "industry", "rank", "other_rank"].includes(key) ? "asc" : "desc" };
       store(SORT_KEY, sort);
       page = 1;
       renderTable();
     },
+    rowDetail: extraColumns.rowDetail,
     columns,
   });
+  extraColumns.attach(table);
 
   const updatePages = bindTablePagination({
     previousButton: $("#comparePreviousButton"),
@@ -99,10 +110,14 @@ export function createRunCompare({ responseUrl, resultCompanyCell, formatMarketC
   function renderTable() {
     if (!data) return;
     const direction = sort.direction === "asc" ? 1 : -1;
+    const isExtra = extraColumns.has(sort.key);
+    const valueOf = (row) => isExtra ? extraColumns.value(row, sort.key) : row[sort.key];
+    const isEmpty = (value) => value === null || value === undefined || value === "";
     const rows = data.stocks
       .filter((row) => searchMatches(search.value.trim(), row.company, row.ticker, row.industry))
       .sort((left, right) => {
-        const a = left[sort.key], b = right[sort.key];
+        const a = valueOf(left), b = valueOf(right);
+        if (isExtra && (isEmpty(a) || isEmpty(b))) return isEmpty(a) - isEmpty(b);
         const order = typeof a === "string" || typeof b === "string"
           ? String(a ?? "").localeCompare(String(b ?? ""), undefined, { sensitivity: "base" })
           : (a ?? -Infinity) - (b ?? -Infinity);

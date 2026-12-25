@@ -50,6 +50,7 @@ export function sortedRows(rows, valueOf, direction) {
 }
 
 const MIN_COLUMN_WIDTH = 40;
+const SEARCHABLE_COLUMNS = 13; // a Columns menu this long gets a search box
 let resizableTables = 0;
 
 function bindColumnDrag(headRow, move) {
@@ -145,6 +146,8 @@ export class DataTable {
     this.statusElement = statusElement;
     // Optional (row, index) => HTML shown in a full-width row right below that row, or null.
     this.rowDetail = rowDetail;
+    // Set by stock-columns.js: called with the showing columns after every draw.
+    this.onRender = null;
     this.scope = "default";
     this.context = {};
     this.rows = [];
@@ -372,6 +375,7 @@ export class DataTable {
     this.applyWidths();
     this.renderBody();
     this.renderSelector();
+    this.onRender?.(this.visibleColumns());
   }
 
   renderHeader() {
@@ -438,6 +442,20 @@ export class DataTable {
           <button class="column-order-button" type="button" data-table-move-column="${escapeHtml(column.key)}" data-table-move-direction="1" title="Move later" aria-label="Move ${escapeHtml(column.label)} later" ${index === columns.length - 1 ? "disabled" : ""}>↓</button>
         </div>
       </div>`).join("");
+    this.filterSelector(columns.length);
+  }
+
+  filterSelector(count) {
+    if (!this.selectorSearch) {
+      if (count < SEARCHABLE_COLUMNS) return;
+      this.selectorSearch = document.createElement("input");
+      Object.assign(this.selectorSearch, { type: "search", placeholder: "Find a column", className: "column-selector-search", autocomplete: "off" });
+      this.selectorSearch.setAttribute("aria-label", "Find a column");
+      this.selectorSearch.addEventListener("input", () => this.filterSelector(SEARCHABLE_COLUMNS));
+      this.selectorOptions.before(this.selectorSearch);
+    }
+    const query = this.selectorSearch.value.trim().toLowerCase();
+    for (const row of this.selectorOptions.children) row.hidden = !row.textContent.toLowerCase().includes(query);
   }
 
   saveLocalState(scope = this.scope) {

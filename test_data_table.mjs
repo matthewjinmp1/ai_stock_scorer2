@@ -30,3 +30,19 @@ test('sorting handles text, numbers, empty cells and ties', async () => {
   assert.deepEqual(ids('t', 'desc'), [4, 1, 5, 3, 2]);
   assert.deepEqual(rows.map((row) => row.id), [1, 2, 3, 4, 5]);
 });
+
+test('stock columns fill in only what a table lacks, all switched off', async () => {
+  const { createStockColumns, priceNumber } = await import('./stock-columns.js');
+  const inRun = createStockColumns({ existing: ['score', 'marketCap'], runId: () => 7 });
+  const keys = inRun.columns.map((column) => column.key);
+  assert.ok(!keys.includes('score') && !keys.includes('marketCap') && keys.includes('rank') && keys.includes('sec'));
+  assert.ok(inRun.columns.every((column) => column.defaultVisible === false));
+  const noRun = createStockColumns({ existing: ['score', 'rank'] }).columns;
+  assert.deepEqual(noRun.slice(0, 3).map((column) => [column.key, column.label]),
+    [['runRank', 'Run Rank'], ['runScore', 'Run Score'], ['runScorePercentile', 'Run Score Percentile']]);
+  const queue = createStockColumns({ runColumns: false, runId: () => 7 }).columns.map((column) => column.key);
+  assert.ok(queue.includes('price') && !queue.includes('cost'));
+  const own = createStockColumns({ runId: () => 7, own: (row) => ({ price: row.price }) });
+  assert.equal(own.value({ ticker: 'AAA', price: '$1,234.50' }, 'price'), 1234.5);
+  assert.equal(priceNumber(''), null);
+});

@@ -1,4 +1,5 @@
 import { DataTable } from "./data-table.js";
+import { createStockColumns } from "./stock-columns.js";
 import { escapeHtml, mountHeader } from "./common.js";
 import { draftOrders, allocateOrders, allocateBuysOverPositions, limitPriceFor, LIMIT_BUFFER_PERCENT } from "./ibkr-export.mjs";
 
@@ -34,6 +35,13 @@ window.addEventListener("hashchange", () => {
 
 const formatUsd = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
 const positionCell = (shares, cents) => shares == null ? "—" : `<strong>${cents == null ? "—" : formatUsd(cents)}</strong><span class="ticker">${formatNumber(shares, 4)} shares</span>`;
+const ibkrStockColumns = createStockColumns({
+  existing: ["score", "scorePercentile"],
+  ticker: (row) => row.holding.ticker,
+  name: (row) => row.holding.company_name,
+  own: (row) => ({ price: row.holding.price, marketCap: row.holding.market_cap_value }),
+  runId: () => exportPortfolio?.run_id,
+});
 const targetCents = row => row.currentCents == null || row.buyCents == null ? null : row.currentCents + row.buyCents;
 const ibkrTable = new DataTable({
   table: document.querySelector(".ibkr-table"),
@@ -45,6 +53,7 @@ const ibkrTable = new DataTable({
   storageKey: "ibkr-table-columns",
   orderStorageKey: "ibkr-table-column-order",
   defaultSort: { key: "position", direction: "asc" },
+  rowDetail: ibkrStockColumns.rowDetail,
   statusElement: ibkrStatus,
   columns: [
     { key: "position", label: "#", configurable: false, pinned: "start", sort: (row) => row.index, sortFirst: "asc", render: (row) => row.index + 1 },
@@ -59,8 +68,10 @@ const ibkrTable = new DataTable({
     { key: "buy", label: "+ Buy amount", sort: (row) => row.buyCents, render: (row) => positionCell(row.buy, row.buyCents) },
     { key: "target", label: "= Target position", sort: targetCents, render: (row) => positionCell(row.current == null ? null : row.current + row.buy, targetCents(row)) },
     { key: "limitPrice", label: "Limit price (USD)", sort: ({price, priced}) => priced ? price : null, render: ({price, priced}) => priced ? `<strong>${formatUsd(Math.round(limitPriceFor(price) * 100))}</strong><span class="ticker">fetched ${formatUsd(Math.round(price * 100))}</span>` : "—" },
+    ...ibkrStockColumns.columns,
   ],
 });
+ibkrStockColumns.attach(ibkrTable);
 
 function renderIbkrOrders() {
   ibkrTable.setRows(exportOrders.map((order, index) => {
@@ -220,6 +231,13 @@ function formatMarketCap(value) {
   return `$ ${formatNumber(number, 0)}`;
 }
 
+const portfolioStockColumns = createStockColumns({
+  existing: ["score", "scorePercentile", "marketCap"],
+  name: (holding) => holding.company_name,
+  own: (holding) => ({ price: holding.price }),
+  runId: () => exportPortfolio?.run_id,
+});
+
 const portfolioTable = new DataTable({
   table: document.querySelector(".portfolio-table"),
   body: rowsEl,
@@ -230,6 +248,7 @@ const portfolioTable = new DataTable({
   storageKey: PORTFOLIO_COLUMN_STORAGE_KEY,
   orderStorageKey: PORTFOLIO_COLUMN_ORDER_STORAGE_KEY,
   defaultSort: { key: "position", direction: "asc" },
+  rowDetail: portfolioStockColumns.rowDetail,
   statusElement: statusEl,
   loadPreferences: async () => {
     const response = await fetch("/api/preferences/portfolio-table-columns");
@@ -277,8 +296,10 @@ const portfolioTable = new DataTable({
     },
     { key: "weight", label: "Weight", cellClass: "portfolio-weight", sort: (holding) => holding.portfolio_weight, render: (holding) => `${formatNumber(holding.portfolio_weight, 4)}%` },
     { key: "weightUplift", label: "Weight Uplift", cellClass: "portfolio-weight", sort: (holding) => holding.weight_uplift, render: (holding) => `${formatNumber(holding.weight_uplift, 2)}x` },
+    ...portfolioStockColumns.columns,
   ],
 });
+portfolioStockColumns.attach(portfolioTable);
 
 const BASE_WEIGHTINGS = {
   market_cap: { label: "Market Cap", phrase: "market-cap" },

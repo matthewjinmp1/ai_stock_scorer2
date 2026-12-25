@@ -2199,6 +2199,39 @@ class PortfolioTests(ServerTestCase):
         self.assertIsNone(server.compare_runs(first, second + 999))
         self.assertIsNone(server.comparable_runs(second + 999))
 
+    def test_stock_info_gives_every_stock_column(self):
+        run_id = self.scored_run()
+        info = server.stock_info(["AAA", "CCC", "GONE"], run_id)
+        self.assertEqual(info["run"]["id"], run_id)
+        self.assertEqual(sorted(info["stocks"]), ["AAA", "CCC"])
+        scores = {row["ticker"]: row for row in server.get_run(run_id)["results"]}
+        first = info["stocks"]["AAA"]
+        self.assertEqual((first["rank"], first["score"], first["scorePercentile"]), (1, scores["AAA"]["score"], 100))
+        # Every key the page's shared columns read is there, bar the ones made from the ticker alone.
+        links = {"search", "chart", "dashboard", "sec", "actions"}
+        shown = (set(server.PORTFOLIO_TABLE_COLUMN_KEYS[9:]) | {"score", "scorePercentile", "marketCap"}) - links
+        with self.connect() as connection:
+            known = connection.execute("SELECT ticker FROM companies LIMIT 1").fetchone()
+        if known:
+            self.assertEqual(shown - set(server.stock_info([known[0]], run_id)["stocks"][known[0]]), set())
+        self.assertEqual(server.stock_info(["AAA"])["run"]["id"], run_id)  # no run given: the newest full one
+        for tickers, run in (("AAA", run_id), ([1], run_id), (["A"] * 1, run_id + 999), ([str(n) for n in range(5001)], run_id)):
+            with self.assertRaises(ValueError):
+                server.stock_info(tickers, run)
+
+    def test_companies_sort_by_a_runs_scores_and_by_price(self):
+        run_id = self.scored_run()
+        with self.connect() as connection:
+            for ticker, price in (("AAA", "$9.50"), ("BBB", "$1,200"), ("CCC", "")):
+                connection.execute("UPDATE companies SET price = ? WHERE ticker = ?", (price, ticker))
+            connection.execute("UPDATE scoring_results SET score = NULL, error = 'x' WHERE run_id = ? AND ticker = 'AAA'", (run_id,))
+            connection.commit()
+        order = lambda key, direction: [c["ticker"] for c in server.paginated_companies(sort_key=key, direction=direction)["companies"]]
+        self.assertEqual(order("price", "desc"), ["BBB", "AAA", "CCC"])
+        self.assertEqual(order("price", "asc"), ["AAA", "BBB", "CCC"])
+        self.assertEqual(order("runRank", "asc"), ["BBB", "CCC", "AAA"])
+        self.assertEqual(order("runScore", "asc"), ["CCC", "BBB", "AAA"])
+
     def test_equal_scores_share_their_average_rank(self):
         self.assertEqual(server.average_ranks([50, 90, 50, 10]), [2.5, 1, 2.5, 4])
 

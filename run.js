@@ -1,6 +1,7 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
 import { createRunCompare } from "./run-compare.js";
-import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, localAppUrl, mountHeader, progress, progressCounts, searchMatches, secLookupUrl, statusClass, timeAgo, watchForReload } from "./common.js";
+import { chartLink, conclusionButton, conclusionDetail, createStockColumns, dashboardLink, priceNumber, searchLink, secLink } from "./stock-columns.js";
+import { descriptionCell, escapeHtml, fetchJson, formatUsd, industryCell, mountHeader, progress, progressCounts, searchMatches, statusClass, timeAgo, watchForReload } from "./common.js";
 
 mountHeader({ active: "runs" });
 
@@ -106,6 +107,10 @@ const SORT_KEYS = new Set([
   "confidence",
   "company",
   "marketCap",
+  "capRank",
+  "price",
+  "industry",
+  "country",
   "model",
   "inputTokens",
   "responseTokens",
@@ -159,9 +164,6 @@ let scoreFilterTarget =
   params.has("score") && Number.isFinite(Number(params.get("score"))) ? Number(params.get("score")) : null;
 // A real link (not a button calling window.open): the browser opens the tab itself, so the
 // page keeps responding to the mouse when you come back, and Cmd-click works too.
-function externalLink(url, label, title = "") {
-  return `<a class="details-link" href="${escapeHtml(url)}" target="_blank" rel="noopener" data-external-link${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(label)}</a>`;
-}
 let rankingSearchQuery = (params.get("q") || "").trim();
 // "Latest batch only" is remembered (and synced) like other view choices; it applies to every run.
 const LATEST_BATCH_KEY = "run-latest-batch-only";
@@ -195,16 +197,9 @@ function resultCompanyCell(result) {
 // The one stock whose conclusion is open below its row (opening another closes it).
 let openConclusionTicker = null;
 
-// Conclusion text as paragraphs, with **bold** kept.
-function conclusionHtml(text) {
-  return String(text).trim().split(/\n\s*\n/).map((paragraph) =>
-    `<p>${escapeHtml(paragraph.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</p>`
-  ).join("");
-}
-
 const runResultsTable = new DataTable({
   rowDetail: (result) => openConclusionTicker === result.ticker && result.conclusion
-    ? `<div class="conclusion-text"><span>${escapeHtml(result.company_name || result.ticker)} · conclusion</span>${conclusionHtml(result.conclusion)}</div>`
+    ? conclusionDetail(result.company_name || result.ticker, result.conclusion)
     : null,
   table: rankingTable,
   body: resultRows,
@@ -240,8 +235,11 @@ const runResultsTable = new DataTable({
     { key: "confidence", label: "Confidence", sortKey: "confidence", render: (result) => formatScore(result.confidence_score) },
     { key: "company", label: "Company", sortKey: "company", render: resultCompanyCell },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCap", render: (result) => escapeHtml(formatMarketCap(result.market_cap_value, result.market_cap)) },
+    { key: "capRank", label: "Market Cap Rank", sortKey: "capRank", defaultVisible: false, render: (result) => formatNumber(result.rank) },
+    { key: "price", label: "Price", sortKey: "price", defaultVisible: false, render: (result) => escapeHtml(result.price || "--") },
     { key: "industry", label: "Industry", sortKey: "industry", render: (result) => industryCell(result.industry) },
     { key: "description", label: "Description", render: (result) => descriptionCell(result.description) },
+    { key: "country", label: "Country", sortKey: "country", defaultVisible: false, render: (result) => escapeHtml(result.country || "--") },
     { key: "model", label: "Model", sortKey: "model", render: (result) => result.model ? escapeHtml(result.model) : "--" },
     { key: "input", label: "Input", sortKey: "inputTokens", render: (result) => formatNumber(result.prompt_tokens) },
     { key: "response", label: "Response", sortKey: "responseTokens", render: (result) => formatNumber(result.response_tokens) },
@@ -252,12 +250,12 @@ const runResultsTable = new DataTable({
     { key: "cost", label: "Cost", sortKey: "cost", render: (result) => formatUsd(result.cost) },
     { key: "error", label: "Error", sortKey: "error", cellClass: "error-cell", available: (_context, view) => view === "failed", render: (result) => `<span>${result.error ? escapeHtml(result.error) : ""}</span>` },
     { key: "conclusion", label: "Conclusion", cellClass: "search-cell", available: (_context, view) => view === "ranking", render: (result) => result.conclusion
-      ? `<button class="details-link" type="button" data-conclusion-ticker="${escapeHtml(result.ticker)}" aria-expanded="${openConclusionTicker === result.ticker}">${openConclusionTicker === result.ticker ? "Hide" : "Conclusion"}</button>`
+      ? conclusionButton(result.ticker, openConclusionTicker === result.ticker)
       : "" },
-    { key: "search", label: "Search", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`what does ${result.company_name} (ticker: ${result.ticker}) do`)}`, "Search") },
-    { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => externalLink(`https://www.google.com/search?q=${encodeURIComponent(`${result.ticker} stock`)}`, "Chart") },
-    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => externalLink(localAppUrl(3000, `/?ticker=${encodeURIComponent(result.ticker)}`), "Dashboard", "Open stock dashboard") },
-    { key: "sec", label: "SEC Lookup", cellClass: "search-cell", render: (result) => externalLink(secLookupUrl(result.ticker), "SEC", "Open in SEC Lookup") },
+    { key: "search", label: "Search", cellClass: "search-cell", render: (result) => searchLink(result.ticker, result.company_name) },
+    { key: "chart", label: "Price Chart", cellClass: "search-cell", render: (result) => chartLink(result.ticker) },
+    { key: "dashboard", label: "Stock Dashboard", cellClass: "search-cell", render: (result) => dashboardLink(result.ticker) },
+    { key: "sec", label: "SEC Lookup", cellClass: "search-cell", render: (result) => secLink(result.ticker) },
     { key: "actions", label: "Details", cellClass: "details-cell", render: (result) => `<button class="details-link" type="button" data-details-url="${resultUrl(result)}">Details</button>` },
     { key: "redrive", label: "Redrive", configurable: false, pinned: "end", cellClass: "failed-redrive-column table-action-cell", available: (_context, view) => view === "failed", render: (result) => `<button class="details-link row-redrive-button" type="button" data-redrive-ticker="${escapeHtml(result.ticker)}" ${currentRun?.status === "stop_requested" ? "disabled" : ""}>Redrive</button>` },
   ],
@@ -1039,6 +1037,10 @@ function sortValue(result, key) {
   if (key === "confidence") return numericValue(result.confidence_score);
   if (key === "company") return `${result.company_name || ""} ${result.ticker || ""}`.toLowerCase();
   if (key === "marketCap") return numericValue(result.market_cap_value);
+  if (key === "capRank") return numericValue(result.rank);
+  if (key === "price") return priceNumber(result.price);
+  if (key === "industry") return (result.industry || "").toLowerCase();
+  if (key === "country") return (result.country || "").toLowerCase();
   if (key === "model") return (result.model || "").toLowerCase();
   if (key === "inputTokens") return numericValue(result.prompt_tokens);
   if (key === "responseTokens") return numericValue(result.response_tokens);
@@ -1675,6 +1677,9 @@ function queuedProgress(progress) {
   return { status: `${phase}${progress.attempt > 1 ? ` · attempt ${progress.attempt}` : ""}`, connection, response, activity };
 }
 
+// A queued stock has no scores yet, and the queue keeps the order it runs in.
+const queueStockColumns = createStockColumns({ runColumns: false, runId: () => currentRunId, name: (row) => row.company_name });
+queueStockColumns.columns.forEach((column) => { delete column.sort; delete column.sortKey; });
 const queueTable = new DataTable({
   table: document.querySelector("#queuedTable"),
   body: document.querySelector("#queuedRows"),
@@ -1693,8 +1698,10 @@ const queueTable = new DataTable({
     { key: "connection", label: "Connection", render: (row) => row.live.connection },
     { key: "response", label: "Response", render: (row) => row.live.response },
     { key: "activity", label: "Last activity", render: (row) => row.live.activity },
+    ...queueStockColumns.columns,
   ],
 });
+queueStockColumns.attach(queueTable);
 
 async function redriveFailedStocks() {
   if (!currentRun) {

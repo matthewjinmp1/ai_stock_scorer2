@@ -13,6 +13,13 @@ IBKR order baskets. Runs at http://localhost:3001.
 - Every table is the same shared one (`data-table.js`): column picker, drag to reorder, resize and
   sorting. A column with `sort: (row) => value` is sortable, and the choice is remembered. The
   scoring queue is the exception: it stays in the order it runs.
+- Every table that lists stocks (a run, its queue and Compare tab, Companies, Manual Rankings, a fund's
+  or index's holdings, a portfolio and its IBKR export) offers every stock column in its Columns menu:
+  rank, score, confidence, market cap, price, industry, country, tokens, cost, conclusion, links and so
+  on (`stock-columns.js`). The ones a table did not already have start switched off, and their values are
+  read from the local database (`/api/stock-info`) only once one is showing; no website is contacted.
+  Long menus have a search box.
+  Companies and Manual Rankings belong to no run, so their Run columns use the newest full run.
 - Every table's columns can be resized by dragging the right edge of a header
   (double-click the edge to go back to the automatic width). Widths are saved per table
   and synced across devices with the other settings.

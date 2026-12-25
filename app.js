@@ -1,4 +1,5 @@
 import { DataTable, bindTablePagination } from "./data-table.js";
+import { createStockColumns } from "./stock-columns.js";
 import { descriptionCell, escapeHtml, fetchJson, formatDate, formatUsd, industryCell, mountHeader, progress, progressCounts, secLookupLink, statusClass, timeAgo, watchForReload } from "./common.js";
 
 // The header's section buttons must exist before the tab wiring below looks them up.
@@ -120,13 +121,27 @@ function setRunsStatus(message) {
   starredRunsStatusEl.textContent = message;
 }
 
+const selectorParts = (name) => ({
+  selector: document.querySelector(`#${name}ColumnSelector`),
+  selectorOptions: document.querySelector(`#${name}ColumnSelectorOptions`),
+  resetColumnsButton: document.querySelector(`#${name}ResetColumnsButton`),
+  resetOrderButton: document.querySelector(`#${name}ResetColumnOrderButton`),
+  storageKey: `${name}-table-columns`,
+});
+
+const companyStockColumns = createStockColumns({
+  existing: ["marketCap", "price", "industry", "description", "country", "sec", "capRank"], // its "rank" is the market cap rank
+});
 const companyTable = new DataTable({
+  ...selectorParts("companies"),
+  rowDetail: companyStockColumns.rowDetail,
+  statusElement: companiesStatus,
   table: document.querySelector(".companies-table"),
   body: companyRows,
   onSort: (key) => {
     companySort = companySort.key === key
       ? { key, direction: companySort.direction === "asc" ? "desc" : "asc" }
-      : { key, direction: ["name", "country", "industry"].includes(key) ? "asc" : "desc" };
+      : { key, direction: companyStockColumns.has(key) ? companyStockColumns.firstDirection(key) : ["name", "country", "industry"].includes(key) ? "asc" : "desc" };
     companyPagination.page = 1;
     loadCompanies().catch((error) => { companiesStatus.textContent = error.message; });
   },
@@ -143,21 +158,31 @@ const companyTable = new DataTable({
       },
     },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCapValue", render: (company) => escapeHtml(company.marketCap || "--") },
-    { key: "price", label: "Price", render: (company) => escapeHtml(company.price || "--") },
+    { key: "price", label: "Price", sortKey: "price", render: (company) => escapeHtml(company.price || "--") },
     { key: "industry", label: "Industry", sortKey: "industry", render: (company) => industryCell(company.industry) },
     { key: "description", label: "Description", render: (company) => descriptionCell(company.description) },
     { key: "country", label: "Country", sortKey: "country", render: (company) => escapeHtml(company.country || "--") },
     { key: "sec", label: "SEC Lookup", render: (company) => secLookupLink(company.ticker) },
+    ...companyStockColumns.columns,
   ],
 });
+companyStockColumns.attach(companyTable);
 
+const manualStockColumns = createStockColumns({
+  existing: ["marketCap"],
+  allRows: () => currentManualRanking?.companies || [],
+  refresh: () => renderManualRanking(),
+});
 const manualRankingTable = new DataTable({
+  ...selectorParts("manualRanking"),
+  rowDetail: manualStockColumns.rowDetail,
+  statusElement: manualRankingStatus,
   table: document.querySelector(".manual-ranking-table"),
   body: manualRankingRows,
   onSort: (key) => {
     manualRankingSort = manualRankingSort.key === key
       ? { key, direction: manualRankingSort.direction === "asc" ? "desc" : "asc" }
-      : { key, direction: key === "company" ? "asc" : "desc" };
+      : { key, direction: manualStockColumns.has(key) ? manualStockColumns.firstDirection(key) : key === "company" ? "asc" : "desc" };
     renderManualRanking();
   },
   columns: [
@@ -179,8 +204,10 @@ const manualRankingTable = new DataTable({
       },
     },
     { key: "marketCap", label: "Market Cap", sortKey: "marketCap", render: (company) => escapeHtml(company.marketCap || "--") },
+    ...manualStockColumns.columns,
   ],
 });
+manualStockColumns.attach(manualRankingTable);
 
 const updateCompaniesPagination = bindTablePagination({
   previousButton: companiesPreviousButton,
@@ -764,6 +791,7 @@ function renderManualRankingSelectors() {
 }
 
 function manualSortValue(company, key) {
+  if (manualStockColumns.has(key)) return manualStockColumns.value(company, key);
   if (key === "rank") return company.manual_rank ?? Number.MAX_SAFE_INTEGER;
   if (key === "score") return company.score === null ? -Infinity : Number(company.score);
   if (key === "company") return `${company.name} ${company.ticker}`.toLowerCase();
@@ -785,6 +813,10 @@ function renderManualRanking() {
     .sort((left, right) => {
       const leftValue = manualSortValue(left, manualRankingSort.key);
       const rightValue = manualSortValue(right, manualRankingSort.key);
+      if (manualStockColumns.has(manualRankingSort.key)) {
+        const empty = [leftValue, rightValue].map((value) => value === null || value === undefined || value === "");
+        if (empty[0] || empty[1]) return empty[0] - empty[1] || left.position - right.position;
+      }
       return (leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : left.position - right.position) * direction;
     });
   manualRankingTable.setRows(rows, { emptyMessage: "No stocks match this search." });

@@ -2,6 +2,7 @@
 // score; /funds.html?fund=BRK shows one fund's stocks. Stock indexes work the same way under codes
 // such as ^SP500. The server does the matching (funds.py).
 import { DataTable } from "./data-table.js";
+import { createStockColumns } from "./stock-columns.js";
 import { ScoreHistoryChart, quarterLabel, quartersBetween } from "./fund-history.js";
 import { escapeHtml, fetchJson, industryCell, mountHeader, searchMatches, timeAgo, watchForReload } from "./common.js";
 
@@ -184,10 +185,20 @@ const holdingColumns = [
 ];
 
 // An index has no quarterly moves, and its stocks' values are only those of the ETF it is read from.
-const stockColumns = isIndex ? holdingColumns.filter((column) => !["value", "activity"].includes(column.key)) : holdingColumns;
+const extraColumns = createStockColumns({
+  existing: ["score", "industry"],
+  ticker: (holding) => holding.run_ticker || holding.company_ticker || holding.ticker,
+  runId: () => data?.run_id,
+  refresh: () => renderTable(),
+});
+const stockColumns = [
+  ...(isIndex ? holdingColumns.filter((column) => !["value", "activity"].includes(column.key)) : holdingColumns),
+  ...extraColumns.columns,
+];
 const layoutKey = isIndex ? "index-stocks" : fundCode ? "fund-holdings" : "funds";
 
 const TEXT_SORTS = ["name", "activity", "industry", "return_notes"];
+const isExtra = (key) => Boolean(fundCode) && extraColumns.has(key);
 const table = new DataTable({
   table: $("#fundsTable"),
   body: $("#fundsRows"),
@@ -202,16 +213,18 @@ const table = new DataTable({
   onSort: (key) => {
     sort = sort.key === key
       ? { key, direction: sort.direction === "asc" ? "desc" : "asc" }
-      : { key, direction: TEXT_SORTS.includes(key) ? "asc" : "desc" };
+      : { key, direction: isExtra(key) ? extraColumns.firstDirection(key) : TEXT_SORTS.includes(key) ? "asc" : "desc" };
     store(SORT_KEY, sort);
     renderTable();
   },
+  rowDetail: fundCode ? extraColumns.rowDetail : null,
   columns: fundCode ? stockColumns : fundColumns,
 });
+if (fundCode) extraColumns.attach(table);
 
 // Empty cells stay at the bottom whichever way the column is sorted.
 function compareRows(left, right) {
-  const a = left[sort.key], b = right[sort.key];
+  const [a, b] = [left, right].map((row) => isExtra(sort.key) ? extraColumns.value(row, sort.key) : row[sort.key]);
   const emptyA = a === null || a === undefined || a === "", emptyB = b === null || b === undefined || b === "";
   if (emptyA || emptyB) return emptyA - emptyB;
   const order = typeof a === "string" ? a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }) : a - b;
