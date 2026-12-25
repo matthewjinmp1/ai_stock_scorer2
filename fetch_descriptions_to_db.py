@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Short company descriptions from a free OpenRouter model.
+"""Short company descriptions from a free OpenRouter model, or from Claude.
 
 Asks Meta's Muse Ember 1.1 (the free variant on OpenRouter, $0 per token) what each of
 the top 2,000 US companies does, in 50 words or fewer. Each request covers 20 companies
@@ -9,6 +9,12 @@ and requests go out a few seconds apart, well under the free tier's 20 a minute
 Only companies without a saved description are asked. A stopped run picks up where it
 left off, and later runs only cover companies that are new to the top 2,000. --redo
 asks again for every company. The server runs it about once a day when any are missing.
+
+    ./fetch_descriptions_to_db.py --claude [--limit N]
+
+writes the top 2,000 companies of any country with Claude Opus 5.6 instead, biggest first, replacing
+other models' text. It uses bare Claude sessions on the Claude plan, 20 companies each. --limit stops
+after that many, and running it again carries on with the ones Claude has not written yet.
 """
 import argparse
 import fcntl
@@ -21,6 +27,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -33,6 +40,20 @@ PROMPT = """Describe what each company below does, in plain English, in at most 
 Say what it sells or provides and to whom, and name its main products, brands or segments
 where that helps. One or two factual sentences, current as of your knowledge.
 No hype and no opinions about the stock.
+
+Reply with only a JSON object that maps each ticker, exactly as given, to its description.
+
+{companies}"""
+
+CLAUDE_MODEL = "claude-opus-5-6"
+CLAUDE_PROMPT = """Describe what each company below does, in plain English, in about 35 words and never more than 45.
+Say what it sells or provides and to whom, how it mainly makes money, and name its main products,
+brands or segments where that helps. One or two complete, factual sentences, starting with the
+company's name. No hype, no opinions about the stock, no share prices, rankings or dates.
+
+Each line gives the ticker, name, country and rough industry tags (the tags can be loose). Use only
+what you know: if you are not sure which company it is or what it does, map its ticker to null
+rather than guess.
 
 Reply with only a JSON object that maps each ticker, exactly as given, to its description.
 
@@ -198,10 +219,73 @@ def run(db_path, limit=TOP_US, batch_size=BATCH, pause=4.0, redo=False, passes=2
     return len(todo)
 
 
+def claude_todo(connection, model_label, redo=False):
+    """[(ticker, name, country, industry)]: the top companies of any country without a description by
+    this model, biggest first."""
+    from server import industries_for_tickers, scoring_companies  # leaves out delisted and foreign double listings
+
+    create_schema(connection)
+    done = set() if redo else {row[0] for row in connection.execute(
+        "SELECT ticker FROM company_descriptions WHERE model = ?", (model_label,))}
+    companies = [company for company in scoring_companies(TOP_US) if company["ticker"] not in done]
+    industries = industries_for_tickers(connection, [company["ticker"] for company in companies])
+    return [(company["ticker"], company["name"], company["country"], industries.get(company["ticker"], ""))
+            for company in companies]
+
+
+def run_with_claude(db_path, limit=None, redo=False, effort="high", batch_size=BATCH, workers=5, log=print):
+    """Fill in descriptions with bare Claude sessions. Returns how many of the asked ones were not saved."""
+    import score_with_claude
+
+    claude = score_with_claude.find_claude()
+    if not claude:
+        raise SystemExit("The claude command was not found.")
+    label = f"{CLAUDE_MODEL}-{effort}"
+    failed = []  # set once a problem would stop every other session too
+
+    def write(batch):
+        if failed:
+            return batch, "", 0, 0, "stopped"
+        lines = "\n".join(f"{ticker}: {name} ({country}{'; ' + industry if industry else ''})"
+                          for ticker, name, country, industry in batch)
+        try:
+            reply = score_with_claude.ask(claude, CLAUDE_MODEL, effort, CLAUDE_PROMPT.format(companies=lines), 600)
+        except score_with_claude.Fatal as exc:
+            failed.append(str(exc))
+            return batch, "", 0, 0, str(exc)
+        except Exception as exc:
+            return batch, "", 0, 0, str(exc)
+        return batch, reply["result"], reply.get("total_cost_usd") or 0, reply["usage"].get("output_tokens") or 0, None
+
+    connection = sqlite3.connect(db_path, timeout=30)
+    todo = claude_todo(connection, label, redo)[:limit]
+    log(f"{len(todo):,} companies, {batch_size} per session, {CLAUDE_MODEL} at {effort} effort", flush=True)
+    saved, cost, tokens, skipped = 0, 0.0, 0, []
+    batches = [todo[start:start + batch_size] for start in range(0, len(todo), batch_size)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for batch, text, spent_usd, output, error in pool.map(write, batches):
+            got = parse_descriptions(text, [company[0] for company in batch])
+            save(connection, got, label)
+            saved, cost, tokens = saved + len(got), cost + spent_usd, tokens + output
+            skipped += [company[0] for company in batch if company[0] not in got]
+            if error:
+                log(f"  {error}", flush=True)
+    connection.close()
+    log(f"Saved {saved:,} of {len(todo):,}; {tokens:,} output tokens. Would be ${cost:.2f} at API prices; "
+        "it used the Claude plan instead.")
+    if skipped:
+        log(f"Not saved: {', '.join(skipped)}")
+    if failed:
+        log(f"Stopped early: {failed[0]}\nRun this again to carry on.")
+    return len(skipped)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db", default=str(ROOT / "companies.db"))
-    parser.add_argument("--limit", type=int, default=TOP_US, help="How many of the largest US companies.")
+    parser.add_argument("--limit", type=int, help="How many of the largest US companies (with --claude: how many to write now).")
+    parser.add_argument("--claude", action="store_true", help="Top companies of any country, by Claude Opus 5.6 on the Claude plan.")
+    parser.add_argument("--effort", default="high", choices=["low", "medium", "high"], help="With --claude (default %(default)s).")
     parser.add_argument("--batch", type=int, default=BATCH, help="Companies per request.")
     parser.add_argument("--pause", type=float, default=4.0, help="Seconds between requests.")
     parser.add_argument("--redo", action="store_true", help="Ask again for companies that already have one.")
@@ -214,9 +298,13 @@ def main():
         print("Another description run is in progress; leaving it to finish.")
         return
     started = time.time()
-    still_missing = run(args.db, args.limit, args.batch, args.pause, args.redo)
+    limit = args.limit or TOP_US
+    if args.claude:
+        still_missing = run_with_claude(args.db, args.limit, args.redo, args.effort, args.batch)
+    else:
+        still_missing = run(args.db, limit, args.batch, args.pause, args.redo)
     print(f"Done in {time.time() - started:.0f}s")
-    sys.exit(1 if still_missing > args.limit // 10 else 0)
+    sys.exit(1 if still_missing > limit // 10 else 0)
 
 
 if __name__ == "__main__":

@@ -2869,6 +2869,32 @@ class DescriptionTests(ServerTestCase):
             self.assertEqual(fetch.missing_companies(connection), [("BBB", "Beta")])
         self.assertEqual(server.descriptions_missing(), 1)
 
+    def test_claude_writes_any_country_and_carries_on_where_it_stopped(self):
+        import fetch_descriptions_to_db as fetch
+        import score_with_claude
+        with self.connect() as connection:
+            tickers = [row[0] for row in connection.execute("SELECT ticker FROM companies ORDER BY rank")]
+            connection.execute("UPDATE companies SET country = 'Japan' WHERE ticker = 'BBB'")
+            fetch.save(connection, {"AAA": "Old text."})
+        prompts = []
+
+        def answer(_claude, _model, _effort, prompt, _timeout):
+            prompts.append(prompt)
+            asked = [ticker for ticker in tickers if f"\n{ticker}: " in prompt]
+            texts = {ticker: None if ticker == "CCC" else f"{ticker} sells things." for ticker in asked}
+            return {"result": json.dumps(texts), "usage": {"output_tokens": 5}, "total_cost_usd": 0}
+
+        quiet = lambda *args, **kwargs: None
+        with mock.patch.object(score_with_claude, "find_claude", return_value="claude"), \
+                mock.patch.object(score_with_claude, "ask", side_effect=answer):
+            fetch.run_with_claude(server.DB_PATH, limit=1, log=quiet)
+            self.assertEqual(fetch.run_with_claude(server.DB_PATH, log=quiet), 1)  # CCC: not known, so not saved
+        self.assertIn("BBB: Beta (Japan", prompts[1])
+        self.assertNotIn("\nAAA: ", prompts[1])
+        with self.connect() as connection:
+            saved = dict(connection.execute("SELECT ticker, description FROM company_descriptions"))
+        self.assertEqual(saved, {"AAA": "AAA sells things.", "BBB": "BBB sells things."})
+
     def test_runs_and_companies_show_descriptions(self):
         import fetch_descriptions_to_db as fetch
         with self.connect() as connection:

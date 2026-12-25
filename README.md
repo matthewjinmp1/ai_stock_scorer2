@@ -370,7 +370,11 @@ logging to `description_refresh.log`. Opening a page never contacts OpenRouter.
 ```bash
 ./fetch_descriptions_to_db.py          # fill in missing ones
 ./fetch_descriptions_to_db.py --redo   # rewrite all 2,000
+./fetch_descriptions_to_db.py --claude --limit 200   # top 2,000 of any country, by Claude Opus 5.6
 ```
+
+`--claude` replaces the free model's text with Claude Opus 5.6's (bare sessions on the Claude plan, 20
+companies each), biggest companies first and any country. Run it again to carry on where it stopped.
 
 ## Read-only IBKR cash
 
