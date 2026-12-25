@@ -35,6 +35,7 @@ const portfolioRuleSummary = document.querySelector("#portfolioRuleSummary");
 const createPortfolioButton = document.querySelector("#createPortfolioButton");
 const cancelPortfolioButton = document.querySelector("#cancelPortfolioButton");
 const PORTFOLIO_PREVIEW_STORAGE_KEY = "ai-stock-scorer-portfolio-preview-v1";
+const PORTFOLIO_RULES_STORAGE_KEY = "ai-stock-scorer-portfolio-rules-v1";
 const runTitle = document.querySelector("#runTitle");
 const runPrompt = document.querySelector("#runPrompt");
 const runStatus = document.querySelector("#runStatus");
@@ -1397,13 +1398,30 @@ function showPortfolioBuilder() {
   }
   portfolioBuilder.hidden = false;
   portfolioName.value = `${currentRun.name || `Run #${currentRun.id}`} portfolio`;
-  portfolioBaseWeighting.value = "market_cap";
+  const saved = readStoredJson(PORTFOLIO_RULES_STORAGE_KEY) || {};
+  restorePortfolioRule(portfolioBaseWeighting, saved.baseWeighting, "market_cap");
   portfolioMarketCapLimit.max = String(successfulCount);
-  portfolioMarketCapLimit.value = String(successfulCount);
-  portfolioMinimumPercentile.value = "50";
-  portfolioMaximumMultiplier.value = "4";
+  // No saved limit means every stock in the run; a run smaller than the saved limit uses all it has.
+  const limit = Math.min(saved.marketCapLimit || successfulCount, successfulCount);
+  restorePortfolioRule(portfolioMarketCapLimit, limit, successfulCount);
+  restorePortfolioRule(portfolioMinimumPercentile, saved.minimumPercentile, 50);
+  restorePortfolioRule(portfolioMaximumMultiplier, saved.maximumMultiplier, 4);
   updatePortfolioRuleSummary();
   portfolioName.focus();
+}
+
+function restorePortfolioRule(field, saved, fallback) {
+  field.value = String(saved ?? fallback);
+  if (!field.value || !field.checkValidity()) field.value = String(fallback);
+}
+
+// Saves only the setting that changed, so a limit shortened to fit a small run never replaces the saved one.
+function savePortfolioRule(name, field) {
+  if (!field.value || !field.checkValidity()) return;
+  const saved = readStoredJson(PORTFOLIO_RULES_STORAGE_KEY) || {};
+  if (field === portfolioMarketCapLimit && field.value === field.max) delete saved[name];
+  else saved[name] = field === portfolioBaseWeighting ? field.value : Number(field.value);
+  try { localStorage.setItem(PORTFOLIO_RULES_STORAGE_KEY, JSON.stringify(saved)); } catch (_error) {}
 }
 
 function updatePortfolioRuleSummary() {
@@ -2016,6 +2034,12 @@ copyRunButton.addEventListener("click", copyCurrentRun);
 extendButton.addEventListener("click", extendCurrentRun);
 buildPortfolioButton.addEventListener("click", showPortfolioBuilder);
 portfolioBaseWeighting.addEventListener("change", updatePortfolioRuleSummary);
+Object.entries({
+  baseWeighting: portfolioBaseWeighting,
+  marketCapLimit: portfolioMarketCapLimit,
+  minimumPercentile: portfolioMinimumPercentile,
+  maximumMultiplier: portfolioMaximumMultiplier,
+}).forEach(([name, field]) => field.addEventListener("change", () => savePortfolioRule(name, field)));
 createPortfolioButton.addEventListener("click", createPortfolioFromRun);
 cancelPortfolioButton.addEventListener("click", hidePortfolioBuilder);
 redriveFailedButton.addEventListener("click", redriveFailedStocks);

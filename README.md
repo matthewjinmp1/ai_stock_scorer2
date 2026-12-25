@@ -47,6 +47,7 @@ IBKR order baskets. Runs at http://localhost:3001.
 ## Export a portfolio to IBKR
 
 In Runs, select **Build Portfolio**, choose the rules, and click **Create portfolio**.
+The rules are remembered for next time and shared by every run (the name is not).
 Starting weights can be market cap, the square root of market cap (a middle ground: a company
 100 times bigger starts at 10 times the weight), or equal; the score multiplier applies on top.
 The portfolio page also shows the average score weighted by each stock's share of the portfolio.
