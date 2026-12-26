@@ -1181,5 +1181,39 @@
    "source": "https://valueinvestorinsight.com/Content_Free/investor-insight-standing-out-october-2019.aspx",
    "market": 8.2
   }
+ },
+ "TANDEM": {
+  "since_after": {
+   "value": 6.5,
+   "start": "1991-04",
+   "end": "2026-09",
+   "of": "Tandem Large Cap Core separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/tni-1.pdf",
+   "note": "After the full fee of a brokerage wrap account, about 2.4 points a year.",
+   "market": 10.9
+  },
+  "since_before": {
+   "value": 8.9,
+   "start": "1991-04",
+   "end": "2026-09",
+   "of": "Tandem Large Cap Core separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/tni-1.pdf",
+   "market": 10.9
+  },
+  "ten_after": {
+   "value": 5.7,
+   "end": "2026-09",
+   "of": "Tandem Large Cap Core separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/tni-1.pdf",
+   "note": "After the full fee of a brokerage wrap account, about 2.4 points a year.",
+   "market": 14.7
+  },
+  "ten_before": {
+   "value": 8.1,
+   "end": "2026-09",
+   "of": "Tandem Large Cap Core separate accounts",
+   "source": "https://www.morganstanley.com/content/dam/msdotcom/en/wealth-investmentsolutions/pdfs/uma/tni-1.pdf",
+   "market": 14.7
+  }
  }
 }

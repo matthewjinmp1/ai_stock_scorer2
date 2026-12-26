@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import fetch_indexes_to_db
-from fetch_funds_to_db import BASE_URL, create_schema
+from fetch_funds_to_db import BASE_URL, BLARKAD_URL, EXTRA_FUNDS, create_schema
 
 RETURNS_PATH = Path(__file__).with_name("fund_returns.json")
 
@@ -153,7 +153,9 @@ def fund_returns():
 
 
 def _fund_facts(row):
-    return {**dict(row), "url": f"{BASE_URL}/m/holdings.php?m={row['code']}"}
+    if row["code"] in EXTRA_FUNDS:
+        return {**dict(row), "source": "Blarkad", "url": f"{BLARKAD_URL}/manager/{EXTRA_FUNDS[row['code']][1]}"}
+    return {**dict(row), "source": "Dataroma", "url": f"{BASE_URL}/m/holdings.php?m={row['code']}"}
 
 
 def _index_facts(row):
@@ -227,6 +229,9 @@ def fund_detail(connection, code, run_id=None):
         if is_index and holding["ticker"] in companies:  # the ETF file has names in capitals
             holding["name"] = companies[holding["ticker"]]["name"]
     history = [] if is_index else fund_histories(connection, scores, code).get(code, [])
+    if code in EXTRA_FUNDS:  # and so do the 13F filings
+        for stock in [*holdings, *(stock for entry in history for stock in entry["stocks"])]:
+            stock["name"] = companies[stock["ticker"]]["name"] if stock["ticker"] in companies else stock["name"].title()
     average = [] if is_index else average_history(fund_histories(connection, scores))
     return {
         "history": history, "average_history": average, "run_id": run_id, "runs": runs, "fund": {**(_index_facts(row) if is_index else _fund_facts(row)), **figures},

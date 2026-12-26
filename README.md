@@ -299,11 +299,17 @@ reported quarter. Once a week the server reads the fund list and every fund's pa
 requests 2 seconds apart (4 minutes), and saves them in `companies.db`, logging to
 `fund_refresh.log`. A fund that can't be read in full keeps its last holdings. Picking a run or
 opening a fund never contacts Dataroma. The data is for personal use; Dataroma does not allow
-republishing it. To refresh by hand:
+republishing it.
+
+Managers Dataroma does not follow (so far Tandem Investment Advisors) are listed in `EXTRA_FUNDS`
+in `fetch_funds_to_db.py` and read from Blarkad's copies of their 13F filings: two requests a week
+each, and one per past quarter the first time. To add one, put its Blarkad page there and run
+`--fund`. To refresh by hand:
 
 ```bash
 ./fetch_funds_to_db.py            # everything
 ./fetch_funds_to_db.py --history  # only past quarters that are missing
+./fetch_funds_to_db.py --fund TANDEM  # one of the extra funds
 ```
 
 "Score Over Time" (a tab on the Funds page and on each fund) and the "Score Change" columns apply the
@@ -316,7 +322,7 @@ last point can differ a little from the table's score, which counts every holdin
 ### Fund returns
 
 The return columns on the Funds page come from `fund_returns.json`, collected by hand in December
-2026: 69 of the 83 funds have published something. Each figure is a yearly average with what it
+2026: 70 of the 84 funds have published something. Each figure is a yearly average with what it
 covers, its period and its source, and clicking it opens the source. They are not all alike:
 
 - Mutual funds are after fees, to the end of September 2026, from Schwab's fund pages. Before-fee

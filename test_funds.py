@@ -49,6 +49,50 @@ class FetchFundsTest(unittest.TestCase):
             fetcher.fetch_fund("X", pause=0)
 
 
+class FetchFilingsTest(ServerTestCase):
+    """Funds read from Blarkad's copies of 13F filings."""
+    @staticmethod
+    def stock(name, ticker, cusip, value, change=0, percent=0.0):
+        return [name, ticker, "", "", "COM", cusip, value, 1.0, 10, change, percent, 0, 0, None, None, "stock"]
+
+    def pages(self):
+        def row(link, date, period, value, form="13F-HR"):
+            return (f'<tr data-href="/13f/{link}-x"><td data-order="{date}"><a href="/x">{period}</a></td><td data-order="2026-11-04">11/4/2026</td>'
+                    f"<td>3</td><td>{value:,}</td><td>{form}</td><td>Tandem</td></tr>")
+        base = fetcher.BLARKAD_URL
+        filing = lambda *stocks: fetcher.json.dumps({"data": stocks})
+        return {
+            f"{base}/manager/{fetcher.EXTRA_FUNDS['TANDEM'][1]}": "<table><tr><th>Quarter</th></tr>" + row(3, "2026-09-30", "Q3 2026", 5, "13F-HR/A")
+                + row(2, "2026-09-30", "Q3 2026", 1000) + row(1, "2026-06-30", "Q2 2026", 500) + "</table>",
+            f"{base}/data/13f/2?v=3": filing(
+                self.stock("STERIS PLC", None, "G84720104", 400, -5, -16.9), self.stock("ECOLAB INC", "ECL", "1", 600, 10, None),
+                self.stock("SOLD CO", "SLD", "2", 0, -9, -100.0)),
+            f"{base}/data/13f/1?v=3": filing(self.stock("STERIS PLC", None, "G84720104", 500)),
+        }
+
+    def test_reads_the_newest_filing(self):
+        with mock.patch.object(fetcher, "fetch", side_effect=self.pages().__getitem__):
+            fund = fetcher.fetch_fund("TANDEM", pause=0)
+        self.assertEqual((fund["period"], fund["portfolio_date"], fund["value"]), ("Q3 2026", "30 Sep 2026", 1_000_000))
+        self.assertEqual([(r["ticker"], r["value"], r["activity"]) for r in fund["rows"]],
+                         [("ECL", 600_000, "Buy"), ("STE", 400_000, "Reduce 16.90%")])
+
+    def test_a_filing_that_does_not_add_up_is_refused(self):
+        pages = self.pages()
+        pages[f"{fetcher.BLARKAD_URL}/data/13f/2?v=3"] = pages[f"{fetcher.BLARKAD_URL}/data/13f/1?v=3"]
+        with mock.patch.object(fetcher, "fetch", side_effect=pages.__getitem__), self.assertRaises(ValueError):
+            fetcher.fetch_fund("TANDEM", pause=0)
+
+    def test_past_quarters_are_read_once(self):
+        with server.db_connect() as connection, mock.patch.object(fetcher, "fetch", side_effect=self.pages().__getitem__) as fetch:
+            fetcher.create_schema(connection)
+            self.assertTrue(fetcher.refresh_history(connection, "TANDEM", "Q3 2026"))
+            self.assertFalse(fetcher.refresh_history(connection, "TANDEM", "Q3 2026"))
+            self.assertEqual(fetch.call_count, 3)
+            saved = [tuple(row) for row in connection.execute("SELECT quarter, ticker, weight FROM fund_history WHERE code = 'TANDEM' ORDER BY quarter, weight DESC")]
+        self.assertEqual(saved, [("2026-Q2", "STE", 100.0), ("2026-Q3", "ECL", 60.0), ("2026-Q3", "STE", 40.0)])
+
+
 def history_page(quarters):
     rows = ""
     for year, quarter, stocks in quarters:

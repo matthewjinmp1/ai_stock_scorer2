@@ -163,7 +163,7 @@ const fundColumns = [
   { key: "value", label: "Portfolio Value", sortKey: "value", render: (fund) => dollars(fund.value) },
   { key: "period", label: "Holdings As Of", sortKey: "date", render: (fund) => escapeHtml(fund.portfolio_date) },
   { key: "source", label: "Source", cellClass: "search-cell", render: (fund) =>
-    `<a class="details-link" href="${escapeHtml(fund.url)}" target="_blank" rel="noopener" title="Open on Dataroma">Dataroma</a>` },
+    `<a class="details-link" href="${escapeHtml(fund.url)}" target="_blank" rel="noopener" title="Open on ${escapeHtml(fund.source)}">${escapeHtml(fund.source)}</a>` },
 ];
 
 const holdingColumns = [
@@ -336,7 +336,7 @@ function renderHistory(funds, minimum) {
       : `<button type="button" data-remove="${escapeHtml(line.id)}" aria-label="Stop highlighting ${escapeHtml(line.name)}">×</button>`}</span>`).join("");
   $("#historyAdd").innerHTML = `<option value="">Highlight a fund…</option>${fundCode ? "" : rows.filter((fund) => fund.history.length)
     .map((fund) => `<option value="${escapeHtml(fund.code)}">${escapeHtml(fund.name)}</option>`).join("")}`;
-  const caveat = "Past holdings are scored with today's scores, so this shows how a fund's taste moved, with some hindsight. It uses each quarter's 20 biggest holdings, from Dataroma. Companies that no longer exist have no score.";
+  const caveat = "Past holdings are scored with today's scores, so this shows how a fund's taste moved, with some hindsight. It uses each quarter's 20 biggest holdings. Companies that no longer exist have no score.";
   $("#historyNote").textContent = !lines.length
     ? !rows.length ? "" : (fundCode ? data.history.length : rows.some((fund) => fund.history.length))
       ? "No quarter has enough of its holdings scored by this run." : "No past holdings saved yet. They are read with the weekly refresh."
@@ -494,7 +494,7 @@ async function load(runId) {
   if (fundCode) {
     document.title = `${payload.fund.name} - Funds`;
     $("#fundsTitle").textContent = payload.fund.name;
-    $("#fundsIntro").innerHTML = `Stocks ${isIndex ? "in the index" : "held"} on ${escapeHtml(payload.fund.portfolio_date)}, from <a href="${escapeHtml(payload.fund.url)}" target="_blank" rel="noopener">${isIndex ? `the iShares ETF that tracks the index (${escapeHtml(payload.fund.etf)})` : "Dataroma"}</a>. Stocks the run did not score are left out of the averages.`;
+    $("#fundsIntro").innerHTML = `Stocks ${isIndex ? "in the index" : "held"} on ${escapeHtml(payload.fund.portfolio_date)}, from <a href="${escapeHtml(payload.fund.url)}" target="_blank" rel="noopener">${isIndex ? `the iShares ETF that tracks the index (${escapeHtml(payload.fund.etf)})` : escapeHtml(payload.fund.source)}</a>. Stocks the run did not score are left out of the averages.`;
     $("#fundsBackLink").href = pageUrl(null, payload.run_id);
     renderTiles();
   } else {
@@ -540,7 +540,7 @@ for (const input of [$("#fundsRangeFrom"), $("#fundsRangeTo")]) {
 $("#fundsSearchLabel").textContent = fundCode ? "Search stocks" : "Search funds";
 $("#fundsSearchInput").placeholder = fundCode ? "Company, ticker or industry" : "Manager or firm";
 if (!fundCode) {
-  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a>, once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey. The US market is Vanguard's total stock market fund (VTI) over each fund's own period.`;
+  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a> (Tandem's from its 13F filings on Blarkad), once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey. The US market is Vanguard's total stock market fund (VTI) over each fund's own period.`;
 }
 $("#fundsCoverageSelect").value = String(stored(COVERAGE_KEY, 50));
 if (!$("#fundsCoverageSelect").value) $("#fundsCoverageSelect").value = "50";
