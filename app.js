@@ -6,6 +6,7 @@ import { descriptionCell, escapeHtml, fetchJson, formatDate, formatUsd, industry
 mountHeader({ tabs: true });
 
 const promptInput = document.querySelector("#promptInput");
+const promptSource = document.querySelector("#promptSource");
 const runNameInput = document.querySelector("#runNameInput");
 const modelSelect = document.querySelector("#modelSelect");
 const reasoningSelect = document.querySelector("#reasoningSelect");
@@ -106,6 +107,7 @@ function selectHomeTab(tabName, updateHash = true) {
   for (const panel of homePanels) {
     panel.hidden = panel.dataset.homePanel !== selectedName;
   }
+  if (selectedName === "set-run") resizePromptInput(); // a hidden box can't be measured
   if (updateHash && window.location.hash !== `#${selectedName}`) {
     window.location.hash = selectedName;
   }
@@ -932,6 +934,34 @@ async function archiveManualRanking() {
   }
 }
 
+let promptVersions = []; // the Prompt page's versions, newest (the main prompt) first
+
+// Says whether this run's prompt is the main one, and offers the main one when it isn't.
+function renderPromptSource() {
+  const [main] = promptVersions;
+  promptSource.hidden = !main;
+  if (!main) return;
+  const used = promptVersions.find((version) => version.prompt === promptInput.value.trim());
+  const isMain = used === main;
+  promptSource.innerHTML = `${isMain ? `The main prompt, version ${main.version}. Changes here are for this run only.`
+    : used ? `Version ${used.version} of the main prompt, not the current one.` : "Different from the main prompt, for this run only."} `
+    + (isMain ? "" : `<button class="link-button" type="button" data-use-main-prompt>Use the main prompt</button> · `)
+    + `<a href="/prompt.html">Edit the main prompt</a>`;
+}
+
+function useMainPrompt() {
+  promptInput.value = promptVersions[0].prompt;
+  resizePromptInput();
+  renderPromptSource();
+}
+
+async function loadMainPrompt() {
+  promptVersions = (await fetchJson("/api/prompt")).versions;
+  // A copied run brings its own prompt, and anything already typed stays.
+  if (promptVersions.length && !editRunId && !promptInput.value.trim()) useMainPrompt();
+  else renderPromptSource();
+}
+
 async function prefillFromRun(runId) {
   if (!runId) return;
   const payload = await fetchJson(`/api/runs/${encodeURIComponent(runId)}`);
@@ -940,6 +970,7 @@ async function prefillFromRun(runId) {
   runNameInput.value = run.name || `Run #${run.id}`;
   promptInput.value = run.prompt || "";
   resizePromptInput();
+  renderPromptSource();
   topCompanyCount = Number(run.company_count) || topCompanyCount;
   companyCountInput.value = String(topCompanyCount);
   maxTokensInput.value = String(run.max_tokens || 200);
@@ -1180,7 +1211,8 @@ async function createRun() {
 }
 
 runButton.addEventListener("click", createRun);
-promptInput.addEventListener("input", resizePromptInput);
+promptInput.addEventListener("input", () => { resizePromptInput(); renderPromptSource(); });
+promptSource.addEventListener("click", (event) => { if (event.target.closest("[data-use-main-prompt]")) useMainPrompt(); });
 for (const tab of homeTabs) {
   tab.addEventListener("click", () => selectHomeTab(tab.dataset.homeTab));
   tab.addEventListener("keydown", (event) => {
@@ -1342,6 +1374,7 @@ try {
   selectHomeTab(editRunId ? "set-run" : activeTabFromHash(), Boolean(editRunId));
   setRunRows("Loading saved scoring runs...");
   setRunRows("Loading starred scoring runs...", starredRunRows);
+  await loadMainPrompt();
   await loadCompanies();
   await loadStockPickerMatches({ reset: true });
   await loadModels();

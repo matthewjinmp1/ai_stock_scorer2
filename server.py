@@ -28,6 +28,7 @@ from openrouter_transport import ConnectionDeadline, fetch_completion
 from pathlib import Path as _UiPrefsPath
 import ui_prefs
 import funds
+import main_prompt
 import sec_listings
 import shorten_conclusions
 _UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
@@ -5768,6 +5769,9 @@ def watched_signature():
         "funds.html",
         "funds.js",
         "fund-history.js",
+        "prompt.html",
+        "prompt.js",
+        "prompt-diff.js",
         "common.js",
         "theme.js",
         "data-table.js",
@@ -5988,6 +5992,12 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/runs":
             ensure_scoring_schema()
             self.send_json({"runs": list_runs()})
+            return
+
+        if parsed.path == "/api/prompt":
+            ensure_scoring_schema()
+            with db_connect() as connection:
+                self.send_json({"versions": main_prompt.history(connection)})
             return
 
         fund_match = re.fullmatch(r"/api/funds(?:/([^/]+))?", parsed.path)
@@ -6264,6 +6274,17 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json({"error": "Run not found"}, 404)
                 return
             self.send_json({"run": run})
+            return
+
+        if parsed.path == "/api/prompt":
+            ensure_scoring_schema()
+            try:
+                payload = self.read_json()
+                with db_connect() as connection:
+                    main_prompt.save(connection, normalize_scoring_prompt(payload.get("prompt")), payload.get("note"))
+                    self.send_json({"versions": main_prompt.history(connection)}, 201)
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, 400)
             return
 
         if parsed.path == "/api/runs":

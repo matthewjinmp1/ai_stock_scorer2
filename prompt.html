@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+<script src="/ui-prefs.js"></script>
+    <script src="/theme.js"></script>
+    <script src="/last-page.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prompt</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237048e8'/%3E%3Cpath fill='%23fff' d='M16 6l2.4 7.6L26 16l-7.6 2.4L16 26l-2.4-7.6L6 16l7.6-2.4z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <div class="section-heading">
+        <h2>Prompt</h2>
+      </div>
+      <p class="funds-intro">The main prompt. Every new run starts with it, and COMPANY becomes each stock's name and ticker. Saving a change keeps the old version and never touches runs you already made.</p>
+
+      <section class="prompt-panel" aria-label="Main prompt">
+        <label>
+          <span id="mainPromptLabel">Main prompt</span>
+          <textarea id="mainPromptInput" rows="12" disabled></textarea>
+        </label>
+        <label>
+          <span>What changed (optional)</span>
+          <input id="mainPromptNote" type="text" maxlength="200" autocomplete="off" />
+        </label>
+        <div class="actions">
+          <button id="mainPromptSave" type="button" disabled>Save</button>
+          <button id="mainPromptUndo" class="secondary-button" type="button" hidden>Undo changes</button>
+          <p id="mainPromptStatus" class="status" role="status"></p>
+        </div>
+      </section>
+
+      <div class="section-heading prompt-versions-heading">
+        <h2>Versions</h2>
+      </div>
+      <section id="promptVersions" class="prompt-versions" aria-label="Versions"></section>
+    </main>
+    <script type="module" src="/prompt.js"></script>
+  </body>
+</html>

@@ -6,12 +6,13 @@ const THEME_KEY = "ai-stock-scorer:theme";
 // Header sections. On the home page these switch panels in place; elsewhere they link home.
 export const SECTIONS = [
   ["set-run", "New Run", "setRunTab", "setRunPanel"],
+  ["prompt", "Prompt", "promptTab", null, "/prompt.html"], // a page of its own, always a link
   ["runs", "Runs", "runsTab", "runsPanel"],
   ["starred-runs", "Starred", "starredRunsTab", "starredRunsPanel"],
   ["stock-lists", "Stock Lists", "stockListsTab", "stockListsPanel"],
   ["manual-rankings", "Manual Rankings", "manualRankingsTab", "manualRankingsPanel"],
   ["companies", "Companies", "companiesTab", "companiesPanel"],
-  ["funds", "Funds", "fundsTab", null, "/funds.html"], // a page of its own, always a link
+  ["funds", "Funds", "fundsTab", null, "/funds.html"],
   ["confidence-scores", "Confidence", "confidenceScoresTab", "confidenceScoresPanel"],
 ];
 

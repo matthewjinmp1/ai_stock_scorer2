@@ -141,6 +141,14 @@ Reconnect to an existing run:
 Use `--workers`, `--max-tokens`, `--name`, `--yes`, or `--no-wait` to override
 the defaults. Run `./run_us_confidence_scores.py --help` for all options.
 
+## The main prompt
+
+The Prompt page holds the main scoring prompt. New Run starts with it, and changes made there are
+for that run only. Every save adds a version (`main_prompts` in `companies.db`); none is ever
+overwritten, and each lists the runs that used it word for word. Runs keep their own copy, so a
+new version never changes them. `GET /api/prompt` returns the versions, newest first, and
+`POST /api/prompt` with `{"prompt": "...", "note": "..."}` saves a new one.
+
 ## Subagent runs (scored by an AI assistant instead of OpenRouter)
 
 Choosing **AI Subagents (wait until told)** as the model in Set Run saves the run as
