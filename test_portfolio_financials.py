@@ -81,6 +81,11 @@ class CombineTest(unittest.TestCase):
         self.assertEqual(pf.tidy({"operatingCashFlow": 9, "buybacks": 1}, {"dividends": 4}), {"operatingCashFlow": 9, "rnd": 0, "buybacks": 1})
         self.assertNotIn("debt", pf.tidy({"totalAssets": 9}, {"longTermDebt": 4}))
 
+    def test_shareholder_yield_is_dividends_plus_buybacks(self):
+        self.store.companies["A"]["ttm"]["buybacks"] = 15
+        ratios = self.combine(holding("A", 100, 1000))["bases"]["share"]["ratios"]
+        self.assertAlmostEqual(ratios["shareholderYield"], 2)
+
     def test_a_loss_has_no_pe(self):
         self.assertIsNone(self.combine(holding("B", 100, 100))["bases"]["share"]["ratios"]["pe"])
 

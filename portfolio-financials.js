@@ -115,7 +115,7 @@ export function mountFinancials() {
     $("financialsAmountField").hidden = basis() !== "share";
     if (!data) return;
     const { ratios, periods } = data.bases[basis()];
-    const formats = { ps: multiple, pe: multiple, pfcf: multiple, dividendYield: (value) => percent(value, 2), buybackYield: (value) => percent(value, 2) };
+    const formats = { ps: multiple, pe: multiple, pfcf: multiple, dividendYield: (value) => percent(value, 2), buybackYield: (value) => percent(value, 2), shareholderYield: (value) => percent(value, 2) };
     for (const [key, format] of Object.entries(formats)) $(`financials-${key}`).textContent = format(ratios[key] ?? NaN);
     $("financials-growth").textContent = percent(periods.ttm.revenue?.growth ?? NaN);
     $("financials-margin").textContent = percent(periods.ttm.netIncome?.margin ?? NaN);

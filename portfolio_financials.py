@@ -153,4 +153,6 @@ def _totals(rows, years, basis):
             ratios[name] = earned / price * 100 if price else None
         else:
             ratios[name] = price / earned if earned > 0 else None
+    parts = [ratios["dividendYield"], ratios["buybackYield"]]
+    ratios["shareholderYield"] = None if None in parts else sum(parts)
     return {"periods": periods, "ratios": ratios}
