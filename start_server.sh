@@ -7,7 +7,7 @@ PROJECT_DIR="$(pwd)"
 PORT="3001"
 export PORT
 
-WATCHED_FILES=(.env ibkr_flex.py ibkr_schedule.py ibkr_cash.py server.py openrouter_transport.py index.html styles.css app.js run.html run.js run-compare.js result.html result.js portfolio.html portfolio.js ibkr-export.mjs shorten_conclusions.py funds.py fund_returns.json fetch_indexes_to_db.py funds.html funds.js fund-history.js)
+WATCHED_FILES=(.env ibkr_flex.py ibkr_schedule.py ibkr_cash.py server.py openrouter_transport.py index.html styles.css app.js run.html run.js run-compare.js result.html result.js portfolio.html portfolio.js ibkr-export.mjs shorten_conclusions.py funds.py fund_returns.json fetch_funds_to_db.py fetch_indexes_to_db.py funds.html funds.js fund-history.js)
 
 signature() {
   python3 -c 'import os, sys
