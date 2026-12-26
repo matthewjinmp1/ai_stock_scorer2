@@ -1170,6 +1170,18 @@ table:has(th.stock-extra-column) [data-table-column="company"] { min-width: 170p
 }
 .portfolio-table th { white-space: normal; overflow: visible; text-overflow: clip; }
 .portfolio-weight { font-weight: 650; }
+.financials-table { width: 100%; }
+.financials-table :is(td, th) { padding-top: 5px; padding-bottom: 5px; }
+.financials-table .financials-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.metric-grid.financials-metrics { margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+.financials-tools { flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.financials-tools label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.financials-tools label[hidden] { display: none; }
+.financials-tools :is(select, input) { width: auto; }
+.financials-tools input { max-width: 120px; }
+.financials-tools .status { margin: 0; }
+.financials-tools .column-selector { margin-left: auto; }
+.financials-note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 .cap-range-table { width: 100%; }
 .cap-range-table th[data-table-column="range"] { width: 170px; }
 .cap-range-table th[data-table-column="stocks"] { width: 90px; }

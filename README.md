@@ -404,3 +404,11 @@ TWS positions before sizing. The budget tops up underweight target US holdings,
 using fresh source prices and normalized eligible target weights. No sells are
 created; non-target positions and pending orders are not included. Incomplete
 position reads or short target holdings stop calculation.
+
+## Portfolio financials
+
+A portfolio's Financials tab adds up its holdings' reported numbers (revenue, profit, cash flow,
+dividends, debt...) for the last 12 months and past years, with P/E, P/S and yields: either the part
+the invested money owns, or whole companies. `portfolio_financials.py` reads the SEC Financials app's
+shared store (`../sec_financials/data/all_companies.db`, refreshed weekly by that app), so opening the
+tab makes no web requests.

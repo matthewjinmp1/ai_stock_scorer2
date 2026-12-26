@@ -29,6 +29,7 @@ from pathlib import Path as _UiPrefsPath
 import ui_prefs
 import funds
 import main_prompt
+import portfolio_financials
 import sec_listings
 import shorten_conclusions
 _UI_PREFS_PATH = _UiPrefsPath(__file__).resolve().parent / 'data/ui_prefs.json'
@@ -5766,6 +5767,8 @@ def watched_signature():
         "response.js",
         "portfolio.html",
         "portfolio.js",
+        "portfolio-financials.js",
+        "portfolio_financials.py",
         "funds.html",
         "funds.js",
         "fund-history.js",
@@ -6152,6 +6155,14 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(stock_info(payload.get("tickers"), int(run_id) if run_id is not None else None))
             except (TypeError, ValueError) as exc:
                 self.send_json({"error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/portfolio-financials":
+            try:
+                self.send_json(portfolio_financials.combine(self.read_json().get("holdings")))
+            except (TypeError, ValueError, AttributeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            except (ImportError, sqlite3.Error):
+                self.send_json({"error": "The SEC Financials app's data isn't available."}, 503)
             return
         if parsed.path == "/api/portfolios/ibkr-prices":
             try:
