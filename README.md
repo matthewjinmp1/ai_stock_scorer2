@@ -409,6 +409,7 @@ position reads or short target holdings stop calculation.
 
 A portfolio's Financials tab adds up its holdings' reported numbers (revenue, profit, cash flow,
 dividends, debt...) for the last 12 months and past years, with P/E, P/S and yields: either the part
-the invested money owns, or whole companies. `portfolio_financials.py` reads the SEC Financials app's
+the invested money owns, or whole companies. Growth and Margins checkboxes show each line's change on
+the year and its percent of revenue (of total assets on the balance sheet). `portfolio_financials.py` reads the SEC Financials app's
 shared store (`../sec_financials/data/all_companies.db`, refreshed weekly by that app), so opening the
 tab makes no web requests.

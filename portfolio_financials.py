@@ -29,10 +29,7 @@ STATEMENTS = {
         ("investingCashFlow", "Investing cash flow"), ("financingCashFlow", "Financing cash flow")],
 }
 LINES = [line for lines in STATEMENTS.values() for line in lines]
-RATIOS = [  # placed right after the line they describe
-    ("grossMargin", "Gross margin", "grossProfit", "revenue"), ("operatingMargin", "Operating margin", "operatingIncome", "revenue"),
-    ("netMargin", "Net margin", "netIncome", "revenue"), ("freeCashFlowMargin", "Free cash flow margin", "freeCashFlow", "revenue"),
-]
+MARGIN_OF = {"income": "revenue", "balance": "totalAssets", "cashflow": "revenue"}  # what each line is a percent of
 RETURN_ON_EQUITY = ("returnOnEquity", "Return on equity", "netIncome", "equity")  # under equity, on the balance sheet
 MULTIPLES = [("ps", "revenue"), ("pe", "netIncome"), ("pfcf", "freeCashFlow")]
 YIELDS = [("dividendYield", "dividends"), ("buybackYield", "buybacks")]
@@ -111,14 +108,12 @@ def combine(holdings, store=None):
 
 
 def _lines():
-    after = {top: (key, label) for key, label, top, _ in RATIOS}
-    after["equity"] = RETURN_ON_EQUITY[:2]
     lines = []
     for statement, items in STATEMENTS.items():
         for key, label in items:
             lines.append({"key": key, "label": label, "kind": "money", "statement": statement})
-            if key in after:
-                lines.append({"key": after[key][0], "label": after[key][1], "kind": "percent", "statement": statement})
+            if key == "equity":
+                lines.append({"key": RETURN_ON_EQUITY[0], "label": RETURN_ON_EQUITY[1], "kind": "percent", "statement": statement})
     return lines
 
 
@@ -129,6 +124,7 @@ def _totals(rows, years, basis):
         both = [item for item in both if item[1] is not None and item[2] is not None]
         return sum(f * a for f, a, _ in both), sum(f * b for f, _, b in both)
 
+    margin_of = {key: MARGIN_OF[statement] for statement, items in STATEMENTS.items() for key, _ in items}
     before = {year: str(int(year) - 1) for year in years}
     before["ttm"] = "prior"
     periods = {}
@@ -139,12 +135,14 @@ def _totals(rows, years, basis):
             if not have:
                 continue
             now, then = pair(period, key, before[period], key)
+            part, base = pair(period, key, period, margin_of[key])
             cells[key] = {"value": sum(row[basis] * row["periods"][period][key] for row in have), "companies": len(have),
-                          "weight": sum(row["weight"] for row in have) * 100, "growth": (now / then - 1) * 100 if then > 0 and now > 0 else None}
-        for key, _, top, bottom in [*RATIOS, RETURN_ON_EQUITY]:
-            a, b = pair(period, top, period, bottom)
-            if b > 0:
-                cells[key] = {"value": a / b * 100}
+                          "weight": sum(row["weight"] for row in have) * 100, "growth": (now / then - 1) * 100 if then > 0 and now > 0 else None,
+                          "margin": part / base * 100 if base > 0 and key != margin_of[key] else None}
+        key, _, top, bottom = RETURN_ON_EQUITY
+        a, b = pair(period, top, period, bottom)
+        if b > 0:
+            cells[key] = {"value": a / b * 100}
         periods[period] = cells
     ratios = {}
     for name, key in MULTIPLES + YIELDS:

@@ -50,6 +50,17 @@ class CombineTest(unittest.TestCase):
         self.assertEqual(cell["value"], 150)
         self.assertAlmostEqual(cell["growth"], 25)
 
+    def test_every_line_has_a_margin(self):
+        self.store.companies["A"]["ttm"]["totalAssets"] = 400
+        self.store.companies["A"]["ttm"]["equity"] = 100
+        self.store.companies["B"]["ttm"]["equity"] = 7  # no total assets, so left out of the margin
+        cells = self.combine(holding("A", 50, 1000), holding("B", 50, 100))["bases"]["whole"]["periods"]["ttm"]
+        self.assertAlmostEqual(cells["netIncome"]["margin"], 10 / 150 * 100)
+        self.assertAlmostEqual(cells["dividends"]["margin"], 5 / 150 * 100)
+        self.assertAlmostEqual(cells["equity"]["margin"], 25)
+        self.assertIsNone(cells["revenue"]["margin"])
+        self.assertIsNone(cells["totalAssets"]["margin"])
+
     def test_two_share_classes_are_one_whole_company(self):
         result = self.combine(holding("B", 50, 100), holding("B2", 50, 100))
         self.assertEqual(result["bases"]["whole"]["periods"]["ttm"]["revenue"]["value"], 50)

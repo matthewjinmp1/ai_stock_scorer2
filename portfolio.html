@@ -141,6 +141,10 @@
           <option value="whole">Whole companies added up</option>
         </select></label>
         <label id="financialsAmountField">per $ <input id="financialsAmount" type="number" min="1" step="1000" aria-label="Amount invested in dollars" /> invested</label>
+        <span class="financials-toggles">
+          <label title="Change from the year before, under each number"><input id="financialsShowGrowth" type="checkbox" checked /> Growth</label>
+          <label title="Each line as a percent of revenue, or of total assets on the balance sheet"><input id="financialsShowMargins" type="checkbox" checked /> Margins</label>
+        </span>
         <span id="financialsStatus" class="status" role="status"></span>
         <details id="financialsColumnSelector" class="column-selector">
           <summary>Columns</summary>

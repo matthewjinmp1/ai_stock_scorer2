@@ -1183,6 +1183,10 @@ table:has(th.stock-extra-column) [data-table-column="company"] { min-width: 170p
 .financials-tools label[hidden] { display: none; }
 .financials-tools :is(select, input) { width: auto; }
 .financials-tools input { max-width: 120px; }
+.financials-table [data-table-column="line"] { width: 150px; min-width: 120px; white-space: normal; }
+.financials-table :is(td, th) { padding-left: 11px; padding-right: 8px; }
+.financials-toggles { display: inline-flex; gap: 14px; }
+.financials-tools .status:empty { display: none; }
 .financials-tools .status { margin: 0; }
 .financials-tools .column-selector { margin-left: auto; }
 .financials-note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }

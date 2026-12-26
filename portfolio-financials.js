@@ -6,6 +6,8 @@ import { escapeHtml } from "./common.js";
 const BASIS_KEY = "ai-stock-scorer-financials-basis";
 const AMOUNT_KEY = "ai-stock-scorer-financials-amount";
 const STATEMENT_KEY = "ai-stock-scorer-financials-statement";
+const GROWTH_KEY = "ai-stock-scorer-financials-show-growth";
+const MARGIN_KEY = "ai-stock-scorer-financials-show-margins";
 const DEFAULT_AMOUNT = 10000;
 const FIRST_YEAR = 2010, YEARS_SHOWN = 5;
 
@@ -36,22 +38,37 @@ export function financialRows(data, statement, basis, amount) {
   });
 }
 
-function periodColumn(key, label, defaultVisible) {
+/** A line's amount in one period, with its growth and its share of revenue (or assets) under it when asked for. */
+export function financialCell(row, cell, show) {
+  if (!cell) return "--";
+  if (row.kind !== "money") return percent(cell.value);
+  const growth = show.growth && Number.isFinite(cell.growth) ? `<span class="ticker">${cell.growth > 0 ? "+" : ""}${percent(cell.growth)}</span>` : "";
+  const margin = show.margin && Number.isFinite(cell.margin)
+    ? `<span class="ticker">${percent(cell.margin)} of ${row.statement === "balance" ? "assets" : "rev"}</span>` : "";
+  return `<strong>${money(cell.value)}</strong>${growth}${margin}`;
+}
+
+function periodColumn(key, label, defaultVisible, show) {
   return {
     key, label, defaultVisible, cellClass: "financials-number",
     sort: (row) => row.cells[key]?.value,
-    render: (row) => {
-      const cell = row.cells[key];
-      if (!cell) return "--";
-      const growth = Number.isFinite(cell.growth) ? `<span class="ticker">${cell.growth > 0 ? "+" : ""}${percent(cell.growth)}</span>` : "";
-      return row.kind === "money" ? `<strong>${money(cell.value)}</strong>${growth}` : percent(cell.value);
-    },
+    render: (row) => financialCell(row, row.cells[key], show),
   };
 }
 
 export function mountFinancials() {
   const $ = (id) => document.querySelector(`#${id}`);
   const status = $("financialsStatus"), basisSelect = $("financialsBasis"), amountInput = $("financialsAmount");
+  const toggles = { growth: [$("financialsShowGrowth"), GROWTH_KEY], margin: [$("financialsShowMargins"), MARGIN_KEY] };
+  const show = {};
+  for (const [name, [input, key]] of Object.entries(toggles)) {
+    show[name] = input.checked = localStorage.getItem(key) !== "off";
+    input.addEventListener("change", () => {
+      show[name] = input.checked;
+      localStorage.setItem(key, input.checked ? "on" : "off");
+      render();
+    });
+  }
   const lastYear = new Date().getFullYear() - 1;
   const years = Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, index) => FIRST_YEAR + index);
   const table = new DataTable({
@@ -66,8 +83,8 @@ export function mountFinancials() {
     statusElement: status,
     columns: [
       { key: "line", label: "Line", sort: (row) => row.order, render: (row) => (row.kind === "money" ? `<strong>${escapeHtml(row.label)}</strong>` : escapeHtml(row.label)) },
-      ...years.map((year) => periodColumn(String(year), String(year), year > lastYear - YEARS_SHOWN)),
-      periodColumn("ttm", "Last 12 Months", true),
+      ...years.map((year) => periodColumn(String(year), String(year), year > lastYear - YEARS_SHOWN, show)),
+      periodColumn("ttm", "Last 12 Months", true, show),
       {
         key: "coverage", label: "Weight Covered", cellClass: "financials-number",
         sort: (row) => row.cells.ttm?.weight,
@@ -98,10 +115,10 @@ export function mountFinancials() {
     $("financialsAmountField").hidden = basis() !== "share";
     if (!data) return;
     const { ratios, periods } = data.bases[basis()];
-    const show = { ps: multiple, pe: multiple, pfcf: multiple, dividendYield: (value) => percent(value, 2), buybackYield: (value) => percent(value, 2) };
-    for (const [key, format] of Object.entries(show)) $(`financials-${key}`).textContent = format(ratios[key] ?? NaN);
+    const formats = { ps: multiple, pe: multiple, pfcf: multiple, dividendYield: (value) => percent(value, 2), buybackYield: (value) => percent(value, 2) };
+    for (const [key, format] of Object.entries(formats)) $(`financials-${key}`).textContent = format(ratios[key] ?? NaN);
     $("financials-growth").textContent = percent(periods.ttm.revenue?.growth ?? NaN);
-    $("financials-margin").textContent = percent(periods.ttm.netMargin?.value ?? NaN);
+    $("financials-margin").textContent = percent(periods.ttm.netIncome?.margin ?? NaN);
     // A balance is a moment, not twelve months.
     table.columnMap.get("ttm").label = statement === "balance" ? "Latest" : "Last 12 Months";
     table.setRows(financialRows(data, statement, basis(), amount()), { emptyMessage: "No figures for these holdings." });
