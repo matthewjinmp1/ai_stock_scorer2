@@ -44,7 +44,7 @@ export function financialCell(row, cell, show) {
   if (row.kind !== "money") return percent(cell.value);
   const growth = show.growth && Number.isFinite(cell.growth) ? `<span class="ticker">${cell.growth > 0 ? "+" : ""}${percent(cell.growth)}</span>` : "";
   const margin = show.margin && Number.isFinite(cell.margin)
-    ? `<span class="ticker">${percent(cell.margin)} of ${row.statement === "balance" ? "assets" : "rev"}</span>` : "";
+    ? `<span class="ticker" title="Percent of ${row.statement === "balance" ? "total assets" : "revenue"}">${percent(cell.margin)}</span>` : "";
   return `<strong>${money(cell.value)}</strong>${growth}${margin}`;
 }
 
