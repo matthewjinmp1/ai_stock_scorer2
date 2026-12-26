@@ -205,10 +205,10 @@ export function returnToRanking(url) {
   window.location.href = url;
 }
 
-// Industry tags from CompaniesMarketCap, most specific first; full list on hover.
+// Industry tags from CompaniesMarketCap, most specific first.
 export function industryCell(industry) {
   if (!industry) return "--";
-  return `<span class="industry-cell" title="${escapeHtml(industry)}">${escapeHtml(industry)}</span>`;
+  return `<span class="industry-cell">${escapeHtml(industry)}</span>`;
 }
 
 // What the company does (Muse Ember 1.1, 50 words or fewer), shown in full and wrapped.

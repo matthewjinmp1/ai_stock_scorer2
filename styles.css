@@ -238,14 +238,15 @@ p { margin: 0; }
   color: var(--muted);
   font-size: 12px;
 }
+/* Every industry, wrapped onto more lines when the column is narrow. */
 .industry-cell {
-  display: inline-block;
+  display: block;
+  width: max-content;
   max-width: 240px;
-  overflow: hidden;
   color: var(--text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 /* The whole description, wrapped over a few lines; rows grow to fit. */
 .description-cell {
