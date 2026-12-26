@@ -13,18 +13,27 @@ from pathlib import Path
 
 SEC_APP = Path(__file__).resolve().parent.parent / "sec_financials"
 
-LINES = [
-    ("revenue", "Revenue"), ("grossProfit", "Gross profit"), ("operatingIncome", "Operating income"), ("netIncome", "Net income"),
-    ("operatingCashFlow", "Operating cash flow"), ("capex", "Capex"), ("freeCashFlow", "Free cash flow"),
-    ("rnd", "R&D"), ("sbc", "Stock-based compensation"),
-    ("dividends", "Dividends"), ("buybacks", "Buybacks"), ("shareholderPayments", "Dividends + buybacks"),
-    ("cash", "Cash & short-term investments"), ("debt", "Debt"), ("equity", "Shareholders' equity"),
-]
+STATEMENTS = {
+    "income": [
+        ("revenue", "Revenue"), ("costOfRevenue", "Cost of revenue"), ("grossProfit", "Gross profit"), ("rnd", "R&D"), ("sga", "SG&A"),
+        ("operatingIncome", "Operating income"), ("interestExpense", "Interest expense"), ("pretaxIncome", "Pretax income"),
+        ("incomeTax", "Income tax"), ("netIncome", "Net income")],
+    "balance": [
+        ("cash", "Cash & short-term investments"), ("currentAssets", "Current assets"), ("ppe", "Property & equipment"),
+        ("goodwill", "Goodwill"), ("totalAssets", "Total assets"), ("currentLiabilities", "Current liabilities"), ("debt", "Debt"),
+        ("totalLiabilities", "Total liabilities"), ("equity", "Shareholders' equity")],
+    "cashflow": [
+        ("operatingCashFlow", "Operating cash flow"), ("depreciation", "Depreciation & amortization"),
+        ("sbc", "Stock-based compensation"), ("capex", "Capex"), ("freeCashFlow", "Free cash flow"),
+        ("dividends", "Dividends"), ("buybacks", "Buybacks"), ("shareholderPayments", "Dividends + buybacks"),
+        ("investingCashFlow", "Investing cash flow"), ("financingCashFlow", "Financing cash flow")],
+}
+LINES = [line for lines in STATEMENTS.values() for line in lines]
 RATIOS = [  # placed right after the line they describe
     ("grossMargin", "Gross margin", "grossProfit", "revenue"), ("operatingMargin", "Operating margin", "operatingIncome", "revenue"),
     ("netMargin", "Net margin", "netIncome", "revenue"), ("freeCashFlowMargin", "Free cash flow margin", "freeCashFlow", "revenue"),
-    ("returnOnEquity", "Return on equity", "netIncome", "equity"),
 ]
+RETURN_ON_EQUITY = ("returnOnEquity", "Return on equity", "netIncome", "equity")  # under equity, on the balance sheet
 MULTIPLES = [("ps", "revenue"), ("pe", "netIncome"), ("pfcf", "freeCashFlow")]
 YIELDS = [("dividendYield", "dividends"), ("buybackYield", "buybacks")]
 
@@ -102,11 +111,15 @@ def combine(holdings, store=None):
 
 
 def _lines():
+    after = {top: (key, label) for key, label, top, _ in RATIOS}
+    after["equity"] = RETURN_ON_EQUITY[:2]
     lines = []
-    for key, label in LINES:
-        lines.append({"key": key, "label": label, "kind": "money"})
-        lines += [{"key": ratio, "label": name, "kind": "percent"} for ratio, name, top, _ in RATIOS if top == key and ratio != "returnOnEquity"]
-    return lines + [{"key": "returnOnEquity", "label": "Return on equity", "kind": "percent"}]
+    for statement, items in STATEMENTS.items():
+        for key, label in items:
+            lines.append({"key": key, "label": label, "kind": "money", "statement": statement})
+            if key in after:
+                lines.append({"key": after[key][0], "label": after[key][1], "kind": "percent", "statement": statement})
+    return lines
 
 
 def _totals(rows, years, basis):
@@ -128,7 +141,7 @@ def _totals(rows, years, basis):
             now, then = pair(period, key, before[period], key)
             cells[key] = {"value": sum(row[basis] * row["periods"][period][key] for row in have), "companies": len(have),
                           "weight": sum(row["weight"] for row in have) * 100, "growth": (now / then - 1) * 100 if then > 0 and now > 0 else None}
-        for key, _, top, bottom in RATIOS:
+        for key, _, top, bottom in [*RATIOS, RETURN_ON_EQUITY]:
             a, b = pair(period, top, period, bottom)
             if b > 0:
                 cells[key] = {"value": a / b * 100}

@@ -73,6 +73,11 @@ class CombineTest(unittest.TestCase):
     def test_a_loss_has_no_pe(self):
         self.assertIsNone(self.combine(holding("B", 100, 100))["bases"]["share"]["ratios"]["pe"])
 
+    def test_every_line_belongs_to_one_statement(self):
+        lines = self.combine(holding("A", 100, 1000))["lines"]
+        self.assertEqual(len({line["key"] for line in lines}), len(lines))
+        self.assertEqual([line["label"] for line in lines if line["statement"] == "balance"][-2:], ["Shareholders' equity", "Return on equity"])
+
     def test_needs_holdings(self):
         with self.assertRaises(ValueError):
             pf.combine([], self.store)

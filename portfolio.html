@@ -131,6 +131,11 @@
         <article class="metric-card" title="Net income as a share of revenue, last 12 months"><span>Net Margin</span><strong id="financials-margin">--</strong></article>
       </section>
       <section data-portfolio-view="financials" class="table-display-tools financials-tools" aria-label="Financials options" hidden>
+        <div class="statement-tabs" role="tablist" aria-label="Statement">
+          <button type="button" role="tab" aria-selected="true" data-statement="income">Income Statement</button>
+          <button type="button" role="tab" aria-selected="false" data-statement="balance">Balance Sheet</button>
+          <button type="button" role="tab" aria-selected="false" data-statement="cashflow">Cash Flow</button>
+        </div>
         <label>Show <select id="financialsBasis">
           <option value="share">What my money owns</option>
           <option value="whole">Whole companies added up</option>

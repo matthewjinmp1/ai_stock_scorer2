@@ -1174,7 +1174,11 @@ table:has(th.stock-extra-column) [data-table-column="company"] { min-width: 170p
 .financials-table :is(td, th) { padding-top: 5px; padding-bottom: 5px; }
 .financials-table .financials-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metric-grid.financials-metrics { margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
-.financials-tools { flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.statement-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.statement-tabs button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-2); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.statement-tabs button + button { border-left: 1px solid var(--border); }
+.statement-tabs button.is-active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.financials-tools { flex-wrap: wrap; justify-content: flex-start; gap: 8px 14px; align-items: center; }
 .financials-tools label { display: flex; align-items: center; gap: 6px; margin: 0; }
 .financials-tools label[hidden] { display: none; }
 .financials-tools :is(select, input) { width: auto; }

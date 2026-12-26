@@ -5,6 +5,7 @@ import { escapeHtml } from "./common.js";
 
 const BASIS_KEY = "ai-stock-scorer-financials-basis";
 const AMOUNT_KEY = "ai-stock-scorer-financials-amount";
+const STATEMENT_KEY = "ai-stock-scorer-financials-statement";
 const DEFAULT_AMOUNT = 10000;
 const FIRST_YEAR = 2010, YEARS_SHOWN = 5;
 
@@ -22,10 +23,10 @@ export function money(value) {
 const percent = (value, digits = 1) => (Number.isFinite(value) ? `${value.toFixed(digits).replace(/^-(0\.?0*)$/, "$1")}%` : "--");
 const multiple = (value) => (Number.isFinite(value) ? `${value.toFixed(1)}x` : "--");
 
-/** One table row per line item, its amounts scaled to the money invested. */
-export function financialRows(data, basis, amount) {
+/** One table row per line item of a statement, its amounts scaled to the money invested. */
+export function financialRows(data, statement, basis, amount) {
   const scale = basis === "share" ? amount : 1;
-  return data.lines.map((line, order) => {
+  return data.lines.filter((line) => line.statement === statement).map((line, order) => {
     const cells = {};
     for (const [period, values] of Object.entries(data.bases[basis].periods)) {
       const cell = values[line.key];
@@ -75,6 +76,14 @@ export function mountFinancials() {
     ],
   });
   let data = null, holdings = null, asked = false;
+  const statementTabs = [...document.querySelectorAll("[data-statement]")];
+  const savedStatement = localStorage.getItem(STATEMENT_KEY);
+  let statement = statementTabs.some((tab) => tab.dataset.statement === savedStatement) ? savedStatement : "income";
+  statementTabs.forEach((tab) => tab.addEventListener("click", () => {
+    statement = tab.dataset.statement;
+    localStorage.setItem(STATEMENT_KEY, statement);
+    render();
+  }));
 
   const basis = () => (basisSelect.value === "whole" ? "whole" : "share");
   const amount = () => (Number(amountInput.value) > 0 ? Number(amountInput.value) : DEFAULT_AMOUNT);
@@ -82,6 +91,10 @@ export function mountFinancials() {
   amountInput.value = localStorage.getItem(AMOUNT_KEY) || DEFAULT_AMOUNT;
 
   function render() {
+    statementTabs.forEach((tab) => {
+      tab.classList.toggle("is-active", tab.dataset.statement === statement);
+      tab.setAttribute("aria-selected", String(tab.dataset.statement === statement));
+    });
     $("financialsAmountField").hidden = basis() !== "share";
     if (!data) return;
     const { ratios, periods } = data.bases[basis()];
@@ -89,7 +102,9 @@ export function mountFinancials() {
     for (const [key, format] of Object.entries(show)) $(`financials-${key}`).textContent = format(ratios[key] ?? NaN);
     $("financials-growth").textContent = percent(periods.ttm.revenue?.growth ?? NaN);
     $("financials-margin").textContent = percent(periods.ttm.netMargin?.value ?? NaN);
-    table.setRows(financialRows(data, basis(), amount()), { emptyMessage: "No figures for these holdings." });
+    // A balance is a moment, not twelve months.
+    table.columnMap.get("ttm").label = statement === "balance" ? "Latest" : "Last 12 Months";
+    table.setRows(financialRows(data, statement, basis(), amount()), { emptyMessage: "No figures for these holdings." });
     const missing = data.missing.map((item) => `${item.ticker} (${item.reason})`);
     $("financialsNote").textContent =
       `${data.covered.toLocaleString("en-US")} of ${data.holdings.toLocaleString("en-US")} holdings, ${percent(data.coveredWeight)} of the weight. `
