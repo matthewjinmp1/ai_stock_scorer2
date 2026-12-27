@@ -1107,6 +1107,7 @@ td[data-table-column="created"] small { margin-left: 7px; color: var(--muted); f
 .industry-table .muted { color: var(--muted); }
 .industry-table .is-up { color: var(--good); }
 .industry-table .is-down { color: var(--bad); }
+.industry-table :is(td, th) { padding-left: 11px; padding-right: 8px; }
 .industry-table td { padding-top: 6px; padding-bottom: 6px; font-variant-numeric: tabular-nums; }
 .industry-open { padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; white-space: normal; }
 .industry-open:hover { background: none; color: var(--accent-text); }

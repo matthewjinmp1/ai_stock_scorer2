@@ -106,11 +106,11 @@ export function createRunIndustries({ responseUrl, shortMarketCap }) {
       { key: "share", label: "% of Stocks", defaultVisible: false, sort: (row) => row.share, render: (row) => `${one(row.share)}%` },
       { key: "capShare", label: "% of Market Cap", sort: (row) => row.capShare, render: (row) => (row.capShare === null ? "--" : `${one(row.capShare)}%`) },
       { key: "average", label: "Avg Score", sort: (row) => row.average, render: (row) => `<strong>${one(row.average)}</strong>` },
+      { key: "capWeighted", label: "Cap-Weighted Avg", sort: (row) => row.weighted, render: (row) => `<strong>${one(row.weighted)}</strong>` },
       {
         key: "versusRun", label: "vs Run", sort: (row) => row.versusRun,
         render: (row) => `<span class="${row.versusRun >= 0 ? "is-up" : "is-down"}">${row.versusRun >= 0 ? "+" : "−"}${one(Math.abs(row.versusRun))}</span>`,
       },
-      { key: "weighted", label: "Cap-Weighted Avg", defaultVisible: false, sort: (row) => row.weighted, render: (row) => one(row.weighted) },
       { key: "median", label: "Median", defaultVisible: false, sort: (row) => row.median, render: (row) => one(row.median) },
       { key: "spread", label: "Score Spread", sort: (row) => row.median, render: (row) => spreadSvg(row, scale) },
       { key: "deviation", label: "Std Dev", defaultVisible: false, sort: (row) => row.deviation, render: (row) => one(row.deviation) },
@@ -145,7 +145,7 @@ export function createRunIndustries({ responseUrl, shortMarketCap }) {
     const explained = explainedByGroup(all);
     const tile = (label, value, note) => `<article class="metric-card"><span>${label}</span><strong>${escapeHtml(value)}</strong><small class="metric-note">${escapeHtml(note)}</small></article>`;
     $("#industryTiles").innerHTML = points.length ? [
-      tile("Run Average", one(scale.average), `${points.length.toLocaleString()} scored stocks`),
+      tile("Run Average", one(scale.average), `${one(industryRows(points.map((point) => ({ ...point, all: "All" })), "all")[0].weighted)} cap-weighted, ${points.length.toLocaleString()} stocks`),
       ...(ranked.length > 1 ? [
         tile(`Highest ${word}`, ranked[0].name, `${one(ranked[0].average)} average`),
         tile(`Lowest ${word}`, ranked[ranked.length - 1].name, `${one(ranked[ranked.length - 1].average)} average`),
