@@ -273,10 +273,8 @@ download keeps the last file; before any file is saved nothing is hidden this wa
 The Industries tab groups a run's scored stocks by sector or industry: average and median score against
 the run, spread, share in the top half and top 25%, highest and lowest stock, and how much of the
 differences between scores the grouping explains. It uses one sector (of 11) and one industry (of ~145)
-per stock from Yahoo Finance, saved in `company_sectors` by `fetch_sectors_to_db.py`: one screener query
-per industry for US-listed stocks (~250 requests, 0.7 s apart), then one request for each scored stock
-still missing. The server runs it weekly; opening the tab contacts nobody. `--missing-only` fills in
-newly scored foreign stocks at once. A portfolio's Industries tab uses the same data: its weight in each
+per stock from Yahoo Finance, copied daily into `company_sectors` by `fetch_sectors_to_db.py` from the Stock
+Data app (`../stock_data`), with no requests. A portfolio's Industries tab uses the same data: its weight in each
 sector or industry against weighting the same companies by market cap. The tags below overlap and miss about a quarter of stocks, so they
 are used only for the Industry column and search.
 
@@ -287,9 +285,8 @@ portfolio's beta is its stocks' average by weight, over the stocks that have one
 cash, bonds, ETFs and short positions are not counted. The S&P 500 worked out the same way comes to
 about 1.1, not 1, so it is shown next to it.
 
-The betas come from Yahoo Finance, saved in `company_betas` by `fetch_betas_to_db.py`: every stock in
-the app in about 30 requests of 400, 2 seconds apart. The server runs it weekly, logging to
-`fund_refresh.log`; opening a page contacts nobody. Values beyond 10 either way are dropped, because
+The betas come from Yahoo Finance, copied daily into `company_betas` by `fetch_betas_to_db.py` from the
+Stock Data app (`../stock_data`), with no requests; it logs to `fund_refresh.log`. Values beyond 10 either way are dropped, because
 Yahoo gives some tiny stocks nonsense.
 
 ### Industry tags

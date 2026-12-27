@@ -7,6 +7,7 @@ from unittest import mock
 import fetch_betas_to_db as beta_fetcher
 import fetch_funds_to_db as fetcher
 import fetch_indexes_to_db as index_fetcher
+import fetch_sectors_to_db as sector_fetcher
 import add_market_returns as market
 import funds
 import server
@@ -192,7 +193,6 @@ class FundScoresTest(ServerTestCase):
         with server.db_connect() as connection:
             index_fetcher.save_index(connection, "^SP500", "S&P 500", "IVV", 239726, "Dec 21, 2026", members)
             beta_fetcher.create_schema(connection)
-            self.assertLessEqual({"AAA", "BRK-B", "NEW"}, set(beta_fetcher.wanted_tickers(connection)))
             beta_fetcher.save(connection, {"AAA": 2.0, "BRK-B": 0.4})
             listed = funds.fund_list(connection, run_id)
             detail = funds.fund_detail(connection, "ONE", run_id)
@@ -215,12 +215,23 @@ class FundScoresTest(ServerTestCase):
         self.assertEqual(server.company_sort_values("beta"), {"AAA": 2.0, "BRK-B": 0.4})
         self.assertEqual({r["ticker"]: r["beta"] for r in server.get_run(run_id)["results"]}, {"AAA": 2.0, "BBB": None})
 
-    def test_only_believable_stock_betas_are_kept(self):
-        quote = lambda symbol, beta, kind="EQUITY": {"symbol": symbol, "beta": beta, "quoteType": kind}
-        payload = {"quoteResponse": {"result": [
-            quote("KO", 0.262), quote("LOW", -1.1), quote("MDXH", -517832.9), quote("AGG", 0.99, "ETF"),
-            {"symbol": "PS", "quoteType": "EQUITY"}]}}
-        self.assertEqual(beta_fetcher.betas_from(payload), {"KO": 0.262, "LOW": -1.1})
+    def test_betas_and_sectors_come_from_the_stock_data_app(self):
+        rows = {f"T{i}": {"beta": 1.5, "sector": "Technology", "industry": "Software—Application"} for i in range(5000)}
+        rows["NEW"] = {"beta": None, "sector": None, "industry": None}
+        store = mock.Mock(quotes=lambda columns: rows)
+        for script, table in ((beta_fetcher, "company_betas"), (sector_fetcher, "company_sectors")):
+            with mock.patch.object(script, "stock_data", return_value=store), mock.patch("builtins.print"), \
+                 mock.patch("sys.argv", ["script", "--db", str(server.DB_PATH)]):
+                script.main()
+                with server.db_connect() as connection:
+                    self.assertEqual(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 5000)
+                store.quotes = lambda columns: {"T1": rows["T1"]}
+                with self.assertRaises(SystemExit):  # a broken store changes nothing
+                    script.main()
+                store.quotes = lambda columns: rows
+        with server.db_connect() as connection:
+            row = connection.execute("SELECT sector, industry FROM company_sectors WHERE ticker = 'T1'").fetchone()
+        self.assertEqual(tuple(row), ("Technology", "Software - Application"))
 
     def test_an_index_is_scored_like_a_fund(self):
         run_id = self.make_run({"AAA": 80, "BBB": 40})

@@ -1049,12 +1049,12 @@ FUND_REFRESH_LOG_PATH = ROOT / "fund_refresh.log"
 _fund_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 # Weekly index members from the iShares ETFs that track them: 4 downloads, 2 s apart.
 INDEX_REFRESH_DAYS = 7
-# Weekly sector and industry per stock from Yahoo's screener: about 250 requests, 0.7 s apart.
-SECTOR_REFRESH_DAYS = 7
+# Daily sector and industry per stock from the Stock Data app: no requests.
+SECTOR_REFRESH_DAYS = 1
 _sector_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 _index_refresh = {"running": False, "last_attempt": 0.0, "error": None}
-# Weekly beta per stock from Yahoo's quotes: about 30 requests of 400 stocks, 2 s apart.
-BETA_REFRESH_DAYS = 7
+# Daily beta per stock, from the same place.
+BETA_REFRESH_DAYS = 1
 _beta_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 
 
@@ -1080,7 +1080,7 @@ def refresh_holdings(state, script, title):
     state.update(running=True, last_attempt=time.time())
     try:
         with open(FUND_REFRESH_LOG_PATH, "a") as log:
-            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} weekly {title} refresh\n")
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} {title} refresh\n")
             log.flush()
             result = subprocess.run(
                 [sys.executable, str(ROOT / script)],
