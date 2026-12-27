@@ -276,7 +276,8 @@ differences between scores the grouping explains. It uses one sector (of 11) and
 per stock from Yahoo Finance, saved in `company_sectors` by `fetch_sectors_to_db.py`: one screener query
 per industry for US-listed stocks (~250 requests, 0.7 s apart), then one request for each scored stock
 still missing. The server runs it weekly; opening the tab contacts nobody. `--missing-only` fills in
-newly scored foreign stocks at once. The tags below overlap and miss about a quarter of stocks, so they
+newly scored foreign stocks at once. A portfolio's Industries tab uses the same data: its weight in each
+sector or industry against weighting the same companies by market cap. The tags below overlap and miss about a quarter of stocks, so they
 are used only for the Industry column and search.
 
 ### Industry tags

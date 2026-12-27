@@ -5791,6 +5791,7 @@ def watched_signature():
         "portfolio.js",
         "portfolio-financials.js",
         "portfolio_financials.py",
+        "portfolio-industries.js",
         "funds.html",
         "funds.js",
         "fund-history.js",

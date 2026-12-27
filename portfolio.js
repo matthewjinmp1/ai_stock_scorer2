@@ -2,6 +2,7 @@ import { DataTable } from "./data-table.js";
 import { createStockColumns } from "./stock-columns.js";
 import { marketCapRanges } from "./market-cap-ranges.js";
 import { mountFinancials } from "./portfolio-financials.js";
+import { mountPortfolioIndustries } from "./portfolio-industries.js";
 import { escapeHtml, mountHeader } from "./common.js";
 import { draftOrders, allocateOrders, allocateBuysOverPositions, limitPriceFor, LIMIT_BUFFER_PERCENT } from "./ibkr-export.mjs";
 
@@ -15,12 +16,13 @@ const ibkrRows = document.querySelector("#ibkrOrders");
 const ibkrStatus = document.querySelector("#ibkrStatus");
 const saveIbkrButton = document.querySelector("#saveIbkr");
 
-// The tab last looked at: the holdings, how they spread across market cap ranges, or their combined financials.
+// The tab last looked at: the holdings, how they spread across market cap ranges or industries, or their combined financials.
 const PORTFOLIO_TAB_KEY = "ai-stock-scorer-portfolio-tab";
 const portfolioTabs = [...document.querySelectorAll("[data-portfolio-tab]")];
 const savedPortfolioTab = localStorage.getItem(PORTFOLIO_TAB_KEY);
 let portfolioTab = portfolioTabs.some((tab) => tab.dataset.portfolioTab === savedPortfolioTab) ? savedPortfolioTab : "holdings";
 const financials = mountFinancials();
+const industries = mountPortfolioIndustries({ shareBar });
 portfolioTabs.forEach((tab) => tab.addEventListener("click", () => {
   portfolioTab = tab.dataset.portfolioTab;
   localStorage.setItem(PORTFOLIO_TAB_KEY, portfolioTab);
@@ -40,6 +42,7 @@ function showPortfolioView() {
   });
   document.querySelector("#ibkrExport").hidden = !exporting;
   if (!exporting && portfolioTab === "financials") financials.show();
+  if (!exporting && portfolioTab === "industries") industries.show();
   if (exportPortfolio) document.title = `${exportPortfolio.name} - ${exporting ? "Export to IBKR" : "Portfolio"}`;
 }
 
@@ -385,6 +388,7 @@ function renderPortfolio(portfolio) {
   capRangeTable.setContext({ longest: Math.max(0, ...ranges.flatMap((row) => [row.stockPercent, row.weightPercent])) });
   capRangeTable.setRows(ranges, { emptyMessage: "No holdings match these portfolio rules." });
   financials.setHoldings(portfolio.holdings);
+  industries.setPortfolio(portfolio);
   statusEl.textContent = "";
   showPortfolioView();
 }

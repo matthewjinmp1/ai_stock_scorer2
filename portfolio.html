@@ -101,6 +101,7 @@
       <nav data-portfolio-view class="result-view-tabs" role="tablist" aria-label="Portfolio views">
         <button class="result-view-tab is-active" type="button" role="tab" aria-selected="true" data-portfolio-tab="holdings">Holdings <span id="holdingsTabCount">0</span></button>
         <button class="result-view-tab" type="button" role="tab" aria-selected="false" data-portfolio-tab="caps">Market Cap Distribution</button>
+        <button class="result-view-tab" type="button" role="tab" aria-selected="false" data-portfolio-tab="industries">Industries</button>
         <button class="result-view-tab" type="button" role="tab" aria-selected="false" data-portfolio-tab="financials">Financials</button>
       </nav>
 
@@ -121,6 +122,38 @@
         </table>
       </section>
 
+      <section data-portfolio-view="industries" aria-label="Portfolio by sector and industry" hidden>
+        <section id="industryTiles" class="metric-grid compare-tiles" aria-label="Industry summary"></section>
+        <div class="results-bar">
+          <section class="filter-toolbar industry-toolbar" aria-label="Industry controls">
+            <div class="statement-tabs" role="tablist" aria-label="Group by">
+              <button type="button" role="tab" aria-selected="true" data-industry-group="sector">Sectors</button>
+              <button type="button" role="tab" aria-selected="false" data-industry-group="industry">Industries</button>
+            </div>
+            <label>
+              <span>Search</span>
+              <input id="industrySearchInput" type="search" placeholder="Industry, company or ticker" autocomplete="off" />
+            </label>
+            <p id="industryStatus" class="filter-status" role="status"></p>
+          </section>
+          <section class="table-display-tools" aria-label="Industry table display options">
+            <details id="industryColumnSelector" class="column-selector">
+              <summary>Columns</summary>
+              <div class="column-selector-menu">
+                <div id="industryColumnSelectorOptions" class="column-selector-options"></div>
+                <button id="resetIndustryColumnsButton" class="column-reset-button" type="button">Reset columns</button>
+                <button id="resetIndustryColumnOrderButton" class="column-reset-button" type="button">Reset order</button>
+              </div>
+            </details>
+          </section>
+        </div>
+        <div class="table-wrap">
+          <table id="industryTable" class="industry-table"><thead><tr></tr></thead><tbody id="industryRows"></tbody></table>
+          <p class="provider-stats-note">
+            Click a name to see its holdings. Market Cap Weight is what each would be if you simply bought every company the portfolio was picked from by market cap. Sectors and industries are Yahoo Finance's, one per stock, refreshed weekly.
+          </p>
+        </div>
+      </section>
       <section data-portfolio-view="financials" class="metric-grid portfolio-metric-grid financials-metrics" aria-label="Combined valuation" hidden>
         <article class="metric-card" title="Price divided by the last 12 months' net income"><span>P/E</span><strong id="financials-pe">--</strong></article>
         <article class="metric-card" title="Price divided by the last 12 months' revenue"><span>P/S</span><strong id="financials-ps">--</strong></article>
