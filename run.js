@@ -110,6 +110,7 @@ const SORT_KEYS = new Set([
   "marketCap",
   "capRank",
   "price",
+  "beta",
   "industry",
   "country",
   "model",
@@ -238,6 +239,7 @@ const runResultsTable = new DataTable({
     { key: "marketCap", label: "Market Cap", sortKey: "marketCap", render: (result) => escapeHtml(formatMarketCap(result.market_cap_value, result.market_cap)) },
     { key: "capRank", label: "Market Cap Rank", sortKey: "capRank", defaultVisible: false, render: (result) => formatNumber(result.rank) },
     { key: "price", label: "Price", sortKey: "price", defaultVisible: false, render: (result) => escapeHtml(result.price || "--") },
+    { key: "beta", label: "Beta", sortKey: "beta", defaultVisible: false, render: (result) => Number.isFinite(result.beta) ? result.beta.toFixed(2) : "--" },
     { key: "industry", label: "Industry", sortKey: "industry", render: (result) => industryCell(result.industry) },
     { key: "description", label: "Description", render: (result) => descriptionCell(result.description) },
     { key: "country", label: "Country", sortKey: "country", defaultVisible: false, render: (result) => escapeHtml(result.country || "--") },
@@ -1057,6 +1059,7 @@ function sortValue(result, key) {
   if (key === "marketCap") return numericValue(result.market_cap_value);
   if (key === "capRank") return numericValue(result.rank);
   if (key === "price") return priceNumber(result.price);
+  if (key === "beta") return numericValue(result.beta);
   if (key === "industry") return (result.industry || "").toLowerCase();
   if (key === "country") return (result.country || "").toLowerCase();
   if (key === "model") return (result.model || "").toLowerCase();

@@ -30,6 +30,7 @@ function store(key, value) {
 
 const has = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
 const one = (value) => has(value) ? Number(value).toFixed(1) : "--";
+const two = (value) => has(value) ? Number(value).toFixed(2).replace("-", "−") : "--";
 const plain = (value) => has(value) ? Number(value).toLocaleString(undefined, { maximumFractionDigits: 1 }) : "--";
 const percent = (value) => {
   if (!has(value)) return "--";
@@ -148,6 +149,8 @@ const fundColumns = [
     `<a class="company-name" href="${escapeHtml(pageUrl(fund.code, data.run_id))}">${escapeHtml(fund.name)}</a>` },
   { key: "score", label: "Weighted Score", sortKey: "score", render: (fund) => strong(one(fund.score)) },
   { key: "simple_score", label: "Simple Average", sortKey: "simple_score", render: (fund) => one(fund.simple_score) },
+  { key: "beta", label: "Beta", sortKey: "beta", render: (fund) => has(fund.beta)
+    ? `<span title="${percent(fund.beta_share)} of the fund's stocks have a beta">${two(fund.beta)}</span>` : "--" },
   ...[1, 5].map((years) => ({
     key: `change_${years}y`, label: `Score Change, ${years} Year${years > 1 ? "s" : ""}`, sortKey: `change_${years}y`,
     render: (fund) => changeCell(scoreChange(fund.history, years)),
@@ -416,6 +419,7 @@ function renderTiles(shown) {
     $("#fundsTiles").innerHTML = [
       tile("Weighted Average Score", one(fund.score), `The whole run, market cap weighted: ${one(data.market_score)}`),
       tile("Simple Average", one(fund.simple_score), "Every scored stock counted the same"),
+      tile("Beta", two(fund.beta), `${fundCode === "^SP500" ? "" : `S&amp;P 500 the same way: ${two(fund.market_beta)}. `}Covers ${percent(fund.beta_share)} of the weight`),
       tile("In Stocks 50+", percent(fund.above_50_share), isIndex ? "Of the scored part, by weight" : "Of the scored money"),
       tile(isIndex ? "Index Scored" : "Fund Scored", percent(fund.scored_share), `${plain(fund.scored_count)} of ${plain(fund.stock_count)} stocks are in this run`),
       ...(isIndex ? [] : [tile("Portfolio Value", dollars(fund.value), `As of ${escapeHtml(fund.portfolio_date)}`)]),
@@ -450,7 +454,7 @@ function renderIndexes() {
     return `<a class="metric-card${thin ? " thin-coverage" : ""}" href="${escapeHtml(pageUrl(index.code, data.run_id))}"
       title="${percent(index.scored_share)} of the index by weight is scored. Members as of ${escapeHtml(index.portfolio_date)}">
       <span>${escapeHtml(index.name)}</span><strong>${one(index.score)}</strong>
-      <small class="metric-note">Simple average ${one(index.simple_score)}<br>${thin ? `Only ${coverage}` : coverage}</small></a>`;
+      <small class="metric-note">Simple average ${one(index.simple_score)} · Beta ${two(index.beta)}<br>${thin ? `Only ${coverage}` : coverage}</small></a>`;
   }).join("");
 }
 
@@ -540,7 +544,7 @@ for (const input of [$("#fundsRangeFrom"), $("#fundsRangeTo")]) {
 $("#fundsSearchLabel").textContent = fundCode ? "Search stocks" : "Search funds";
 $("#fundsSearchInput").placeholder = fundCode ? "Company, ticker or industry" : "Manager or firm";
 if (!fundCode) {
-  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a> (Tandem's from its 13F filings on Blarkad), once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey. The US market is Vanguard's total stock market fund (VTI) over each fund's own period.`;
+  $("#fundsIntro").innerHTML = `Each fund's stocks scored with the run you pick, counted by how much of the fund they are. Holdings come from <a href="https://www.dataroma.com/m/managers.php" target="_blank" rel="noopener">Dataroma</a> (Tandem's from its 13F filings on Blarkad), once a week. Returns are yearly averages each fund published, collected in December 2026. Their periods differ, and old records are grey. Beta is how much the stocks held today have moved with the market (1 is the same), by weight, from Yahoo; cash and short positions aren't in it. The US market is Vanguard's total stock market fund (VTI) over each fund's own period.`;
 }
 $("#fundsCoverageSelect").value = String(stored(COVERAGE_KEY, 50));
 if (!$("#fundsCoverageSelect").value) $("#fundsCoverageSelect").value = "50";

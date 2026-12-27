@@ -280,6 +280,18 @@ newly scored foreign stocks at once. A portfolio's Industries tab uses the same 
 sector or industry against weighting the same companies by market cap. The tags below overlap and miss about a quarter of stocks, so they
 are used only for the Industry column and search.
 
+### Beta (Funds page, portfolios and every stock table)
+
+Beta is how much a stock has moved with the market: 1 is the same, 2 twice as much. A fund, index or
+portfolio's beta is its stocks' average by weight, over the stocks that have one (new listings don't);
+cash, bonds, ETFs and short positions are not counted. The S&P 500 worked out the same way comes to
+about 1.1, not 1, so it is shown next to it.
+
+The betas come from Yahoo Finance, saved in `company_betas` by `fetch_betas_to_db.py`: every stock in
+the app in about 30 requests of 400, 2 seconds apart. The server runs it weekly, logging to
+`fund_refresh.log`; opening a page contacts nobody. Values beyond 10 either way are dropped, because
+Yahoo gives some tiny stocks nonsense.
+
 ### Industry tags
 
 CompaniesMarketCap has no single industry field; it tags companies with categories

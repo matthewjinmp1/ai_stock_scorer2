@@ -212,6 +212,7 @@ RUN_TABLE_COLUMN_KEYS = (
     "marketCap",
     "capRank",
     "price",
+    "beta",
     "industry",
     "description",
     "country",
@@ -269,7 +270,7 @@ PORTFOLIO_TABLE_COLUMN_KEYS = (
     "weight",
     "weightUplift",
     # Every other stock column (stock-columns.js), off until picked.
-    "rank", "confidence", "capRank", "price", "industry", "description", "country", "model", "input",
+    "rank", "confidence", "capRank", "price", "beta", "industry", "description", "country", "model", "input",
     "response", "reasoning", "total", "budget", "time", "cost", "conclusion", "search", "chart",
     "dashboard", "sec", "actions",
 )
@@ -1052,6 +1053,9 @@ INDEX_REFRESH_DAYS = 7
 SECTOR_REFRESH_DAYS = 7
 _sector_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 _index_refresh = {"running": False, "last_attempt": 0.0, "error": None}
+# Weekly beta per stock from Yahoo's quotes: about 30 requests of 400 stocks, 2 s apart.
+BETA_REFRESH_DAYS = 7
+_beta_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 
 
 def holdings_refresh_due(table, days, now=None):
@@ -1103,6 +1107,14 @@ def sector_refresh_due(now=None):
 
 def refresh_sectors():
     refresh_holdings(_sector_refresh, "fetch_sectors_to_db.py", "sector")
+
+
+def beta_refresh_due(now=None):
+    return holdings_refresh_due("company_betas", BETA_REFRESH_DAYS, now)
+
+
+def refresh_betas():
+    refresh_holdings(_beta_refresh, "fetch_betas_to_db.py", "beta")
 
 
 def industries_for_tickers(connection, tickers=None, run_id=None):
@@ -1206,6 +1218,8 @@ def company_refresh_loop():
                 refresh_indexes()
             if sector_refresh_due() and time.time() - _sector_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_sectors()
+            if beta_refresh_due() and time.time() - _beta_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_betas()
             sec_listings.refresh_if_due()
             if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
                     and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):
@@ -3138,6 +3152,7 @@ def get_run(run_id, include_raw_response=True):
         hidden_reasons = hidden_run_reasons(connection, run_id)
         hidden = set(hidden_reasons)
         industries = industries_for_tickers(connection, run_id=run_id)
+        betas = funds.stock_betas(connection)
     result_stats = ai_request_stats_by_ticker(run_id)
     current_confidence_run_id = pinned_confidence_run_id()
     current_confidence_scores = confidence_scores_for_run(current_confidence_run_id)
@@ -3165,6 +3180,7 @@ def get_run(run_id, include_raw_response=True):
         result["cost"] = stats.get("cost", 0)
         result["logo"] = logos.get(result["ticker"], "")
         result["industry"] = industries.get(result["ticker"], "")
+        result["beta"] = betas.get(result["ticker"])
         result["confidence_score"] = current_confidence_scores.get((result["ticker"] or "").upper())
         payload["results"].append(result)
     add_score_percentiles(payload["results"])
@@ -3482,6 +3498,7 @@ def _run_result_sort_value(result, key):
         "marketCap": result.get("market_cap_value"),
         "capRank": result.get("rank"),
         "price": price_number(result.get("price")),
+        "beta": result.get("beta"),
         "country": (result.get("country") or "").lower(),
         "industry": (result.get("industry") or "").lower(),
         "model": (result.get("model") or "").lower(),
@@ -3704,6 +3721,7 @@ def stock_info(tickers, run_id=None):
             "SELECT ticker, rank, market_cap_value, price, country FROM companies "
             f"WHERE ticker IN ({', '.join('?' for _ in tickers)})", tickers)} if tickers else {}
         industries = industries_for_tickers(connection, tickers)
+        betas = funds.stock_betas(connection)
         descriptions = descriptions_for_tickers(connection, tickers)
     if run:
         add_conclusions(run["id"], [results[ticker] for ticker in tickers if ticker in results])
@@ -3713,7 +3731,7 @@ def stock_info(tickers, run_id=None):
         if ticker in companies:
             company = companies[ticker]
             stock.update(capRank=company["rank"], marketCap=company["market_cap_value"], price=company["price"],
-                         country=company["country"], industry=industries.get(ticker, ""),
+                         country=company["country"], industry=industries.get(ticker, ""), beta=betas.get(ticker),
                          description=descriptions.get(ticker, ""), confidence=confidence.get(ticker.upper()))
         if ticker in results:
             stock.update({key: results[ticker].get(field) for key, field in RUN_STOCK_FIELDS.items()},
@@ -3725,6 +3743,9 @@ def stock_info(tickers, run_id=None):
 
 def company_sort_values(sort_key):
     """{ticker: value} for a Companies column that is not in the companies table itself, or None."""
+    if sort_key == "beta":
+        with db_connect() as connection:
+            return funds.stock_betas(connection)
     if sort_key == "confidence":
         return confidence_scores_for_run(pinned_confidence_run_id())
     field = {"runRank": "rank", "runScore": "score", "runScorePercentile": "scorePercentile"}.get(sort_key, sort_key)
@@ -6187,6 +6208,14 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json({"error": str(exc)}, 400)
             except (ImportError, sqlite3.Error):
                 self.send_json({"error": "The SEC Financials app's data isn't available."}, 503)
+            return
+        if parsed.path == "/api/portfolio-beta":
+            try:
+                holdings = self.read_json().get("holdings")
+                with db_connect() as connection:
+                    self.send_json(funds.portfolio_beta(connection, holdings))
+            except (TypeError, ValueError, AttributeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
             return
         if parsed.path == "/api/portfolios/ibkr-prices":
             try:

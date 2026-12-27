@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import fetch_betas_to_db as beta_fetcher
 import fetch_funds_to_db as fetcher
 import fetch_indexes_to_db as index_fetcher
 import add_market_returns as market
@@ -181,6 +182,45 @@ class FundScoresTest(ServerTestCase):
         self.assertEqual((fund["best"]["ticker"], fund["worst"]["ticker"], fund["top"]["ticker"]), ("AAA", "BBB", "AAA"))
         self.assertEqual([(h["ticker"], h["score"], h["weight"]) for h in detail["holdings"]],
                          [("AAA", 80, 60), ("BBB", 40, 20), ("ZZZ", None, 20)])
+
+    def test_beta_is_averaged_by_weight_over_the_stocks_that_have_one(self):
+        run_id = self.make_run({"AAA": 80, "BBB": 40})
+        self.save_fund("ONE", "Fund One", [("AAA", 300), ("BRK.B", 100), ("NEW", 100)])
+        self.save_fund("TWO", "Fund Two", [("NEW", 100)])
+        members = [{"ticker": t, "name": t, "value": v} for t, v in (("AAA", 100), ("BRK-B", 100))]
+        self.assertTrue(server.beta_refresh_due())
+        with server.db_connect() as connection:
+            index_fetcher.save_index(connection, "^SP500", "S&P 500", "IVV", 239726, "Dec 21, 2026", members)
+            beta_fetcher.create_schema(connection)
+            self.assertLessEqual({"AAA", "BRK-B", "NEW"}, set(beta_fetcher.wanted_tickers(connection)))
+            beta_fetcher.save(connection, {"AAA": 2.0, "BRK-B": 0.4})
+            listed = funds.fund_list(connection, run_id)
+            detail = funds.fund_detail(connection, "ONE", run_id)
+            built = funds.portfolio_beta(connection, [
+                {"ticker": "AAA", "portfolio_weight": 25}, {"ticker": "BRK-B", "portfolio_weight": 75}])
+            empty = funds.portfolio_beta(connection, [])
+            for wrong in (None, ["AAA"], [{"portfolio_weight": 1}]):
+                with self.assertRaises(ValueError):
+                    funds.portfolio_beta(connection, wrong)
+        self.assertFalse(server.beta_refresh_due())
+        one, two = listed["funds"]
+        self.assertAlmostEqual(one["beta"], 1.6)  # (2 * 300 + 0.4 * 100) / 400: NEW has no beta
+        self.assertEqual((one["beta_share"], two["beta"], two["beta_share"]), (80, None, 0))
+        self.assertAlmostEqual(listed["indexes"][0]["beta"], 1.2)
+        self.assertAlmostEqual(detail["fund"]["beta"], 1.6)
+        self.assertAlmostEqual(detail["fund"]["market_beta"], 1.2)
+        self.assertAlmostEqual(built["beta"], 0.8)
+        self.assertEqual((built["beta_share"], empty["beta"]), (100, None))
+        self.assertEqual(server.stock_info(["AAA"], run_id)["stocks"]["AAA"]["beta"], 2.0)
+        self.assertEqual(server.company_sort_values("beta"), {"AAA": 2.0, "BRK-B": 0.4})
+        self.assertEqual({r["ticker"]: r["beta"] for r in server.get_run(run_id)["results"]}, {"AAA": 2.0, "BBB": None})
+
+    def test_only_believable_stock_betas_are_kept(self):
+        quote = lambda symbol, beta, kind="EQUITY": {"symbol": symbol, "beta": beta, "quoteType": kind}
+        payload = {"quoteResponse": {"result": [
+            quote("KO", 0.262), quote("LOW", -1.1), quote("MDXH", -517832.9), quote("AGG", 0.99, "ETF"),
+            {"symbol": "PS", "quoteType": "EQUITY"}]}}
+        self.assertEqual(beta_fetcher.betas_from(payload), {"KO": 0.262, "LOW": -1.1})
 
     def test_an_index_is_scored_like_a_fund(self):
         run_id = self.make_run({"AAA": 80, "BBB": 40})

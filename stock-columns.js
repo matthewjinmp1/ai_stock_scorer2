@@ -46,6 +46,7 @@ const DEFINITIONS = [
   { key: "capRank", label: "Market Cap Rank", sortFirst: "asc", format: number(0) },
   { key: "marketCap", label: "Market Cap", format: marketCapText },
   { key: "price", label: "Price", field: (stock) => priceNumber(stock.price), format: (_value, stock) => plain(stock.price) },
+  { key: "beta", label: "Beta", format: dash((value) => value.toFixed(2)) },
   { key: "industry", label: "Industry", sortFirst: "asc", format: industryCell },
   { key: "description", label: "Description", sortable: false, format: descriptionCell },
   { key: "country", label: "Country", sortFirst: "asc", format: plain },

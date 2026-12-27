@@ -6,6 +6,7 @@ fund_returns.json holds each fund's published yearly returns, collected by hand 
 import json
 from pathlib import Path
 
+import fetch_betas_to_db
 import fetch_indexes_to_db
 from fetch_funds_to_db import BASE_URL, BLARKAD_URL, EXTRA_FUNDS, create_schema
 
@@ -95,6 +96,41 @@ def score_holdings(holdings, scores):
     }
 
 
+def stock_betas(connection):
+    """{ticker: beta}, as fetch_betas_to_db.py saved them."""
+    fetch_betas_to_db.create_schema(connection)
+    return {row["ticker"]: row["beta"] for row in connection.execute("SELECT ticker, beta FROM company_betas")}
+
+
+def holdings_beta(holdings, betas, weight="value"):
+    """The stocks' average beta by weight, over the stocks that have one (new listings don't);
+    `beta_share` is the percent of the weight that is."""
+    total, pairs = 0, []
+    for holding in holdings:
+        size = float(holding.get(weight) or 0)
+        total += size
+        match = run_ticker(holding["ticker"], betas)
+        if match:
+            pairs.append((betas[match], size))
+    covered = sum(size for _beta, size in pairs)
+    return {"beta": weighted_average(pairs), "beta_share": 100 * covered / total if total else 0}
+
+
+def market_beta(connection, betas):
+    """The S&P 500's beta worked out the same way, to compare with. Not quite 1, because today's
+    biggest companies were not always this big."""
+    fetch_indexes_to_db.create_schema(connection)
+    return holdings_beta(_index_members(connection, "^SP500"), betas)["beta"]
+
+
+def portfolio_beta(connection, holdings):
+    """A built portfolio's beta; each holding has a ticker and a portfolio_weight."""
+    if not isinstance(holdings, list) or not all(isinstance(holding, dict) and holding.get("ticker") for holding in holdings):
+        raise ValueError("Holdings must be a list of stocks.")
+    betas = stock_betas(connection)
+    return {**holdings_beta(holdings, betas, "portfolio_weight"), "market_beta": market_beta(connection, betas)}
+
+
 def _holdings(connection):
     by_fund = {}
     for row in connection.execute(
@@ -167,14 +203,16 @@ def _index_members(connection, code):
         "SELECT ticker, name, value FROM index_members WHERE code = ? ORDER BY position", (code,))]
 
 
-def index_list(connection, scores):
+def index_list(connection, scores, betas):
     """The S&P 500, 400 and 600 and the Russell 2000 scored with one run, in that order."""
     fetch_indexes_to_db.create_schema(connection)
     rows = {row["code"]: row for row in connection.execute("SELECT * FROM market_indexes")}
-    return [
-        {**_index_facts(rows[code]), **score_holdings(_index_members(connection, code), scores)}
-        for code, *_rest in fetch_indexes_to_db.INDEXES if code in rows
-    ]
+    listed = []
+    for code, *_rest in fetch_indexes_to_db.INDEXES:
+        if code in rows:
+            members = _index_members(connection, code)
+            listed.append({**_index_facts(rows[code]), **score_holdings(members, scores), **holdings_beta(members, betas)})
+    return listed
 
 
 def fund_list(connection, run_id=None):
@@ -185,6 +223,7 @@ def fund_list(connection, run_id=None):
     run_id = _pick_run(runs, run_id)
     scores = run_scores(connection, run_id) if run_id else {}
     holdings = _holdings(connection)
+    betas = stock_betas(connection)
     returns = fund_returns()
     histories = fund_histories(connection, scores)
     funds = []
@@ -195,9 +234,10 @@ def fund_list(connection, run_id=None):
             "history": [[entry["quarter"], round(entry["score"], 2) if entry["score"] is not None else None,
                          round(entry["scored_share"], 1)] for entry in histories.get(row["code"], [])],
             **score_holdings(holdings.get(row["code"], []), scores),
+            **holdings_beta(holdings.get(row["code"], []), betas),
         })
     return {
-        "run_id": run_id, "runs": runs, "funds": funds, "indexes": index_list(connection, scores),
+        "run_id": run_id, "runs": runs, "funds": funds, "indexes": index_list(connection, scores, betas),
         "market_score": weighted_average(list(scores.values())),
         "fetched_at": max((fund["fetched_at"] for fund in funds), default=None),
     }
@@ -216,7 +256,8 @@ def fund_detail(connection, code, run_id=None):
     run_id = _pick_run(runs, run_id)
     scores = run_scores(connection, run_id) if run_id else {}
     holdings = _index_members(connection, code) if is_index else _holdings(connection).get(code, [])
-    figures = score_holdings(holdings, scores)
+    betas = stock_betas(connection)
+    figures = {**score_holdings(holdings, scores), **holdings_beta(holdings, betas), "market_beta": market_beta(connection, betas)}
     companies = {
         company["ticker"].upper(): company
         for company in connection.execute("SELECT ticker, name, logo FROM companies")

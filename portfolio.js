@@ -356,6 +356,23 @@ const BASE_WEIGHTINGS = {
   equal: { label: "Equal Weight", phrase: "equal" },
 };
 
+// Worked out by the server from saved betas, with the S&P 500 done the same way to compare with.
+async function showBeta(holdings) {
+  const value = document.querySelector("#portfolioBeta"), note = document.querySelector("#portfolioBetaNote");
+  try {
+    const response = await fetch("/api/portfolio-beta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ holdings: holdings.map(({ ticker, portfolio_weight }) => ({ ticker, portfolio_weight })) }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Beta is unavailable.");
+    if (result.beta === null) { note.textContent = "No betas saved yet"; return; }
+    value.textContent = result.beta.toFixed(2);
+    note.textContent = `${result.market_beta === null ? "" : `S&P 500 the same way: ${result.market_beta.toFixed(2)}. `}Covers ${formatNumber(result.beta_share, 1)}% of the weight`;
+  } catch (error) { note.textContent = error.message; }
+}
+
 function renderPortfolio(portfolio) {
   exportPortfolio = portfolio;
   exportOrders = draftOrders(portfolio.holdings);
@@ -378,6 +395,7 @@ function renderPortfolio(portfolio) {
   document.querySelector("#portfolioAverageScore").textContent = totalWeight
     ? formatNumber(portfolio.holdings.reduce((sum, holding) => sum + holding.score * holding.portfolio_weight, 0) / totalWeight, 1)
     : "--";
+  showBeta(portfolio.holdings);
   backToRunButton.addEventListener("click", () => {
     window.location.href = `/run.html?id=${encodeURIComponent(portfolio.run_id)}`;
   });
