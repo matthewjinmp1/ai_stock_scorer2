@@ -268,6 +268,17 @@ extensions, stock lists (All US Stocks included; a member that stops trading dro
 Companies tab, and adding it to a list by ticker (refused with the reason). A failed
 download keeps the last file; before any file is saved nothing is hidden this way.
 
+### Sectors and industries (run page, Industries tab)
+
+The Industries tab groups a run's scored stocks by sector or industry: average and median score against
+the run, spread, share in the top half and top 25%, highest and lowest stock, and how much of the
+differences between scores the grouping explains. It uses one sector (of 11) and one industry (of ~145)
+per stock from Yahoo Finance, saved in `company_sectors` by `fetch_sectors_to_db.py`: one screener query
+per industry for US-listed stocks (~250 requests, 0.7 s apart), then one request for each scored stock
+still missing. The server runs it weekly; opening the tab contacts nobody. `--missing-only` fills in
+newly scored foreign stocks at once. The tags below overlap and miss about a quarter of stocks, so they
+are used only for the Industry column and search.
+
 ### Industry tags
 
 CompaniesMarketCap has no single industry field; it tags companies with categories

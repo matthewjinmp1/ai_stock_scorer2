@@ -222,6 +222,7 @@
           data-result-view="ranking"
         >Ranking <span id="rankingTabCount">0</span></button>
         <button id="marketCapTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="marketCapWrap" data-result-view="marketcap" tabindex="-1">Market Cap <span id="marketCapTabCount">0</span></button>
+        <button id="industriesTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="industriesWrap" data-result-view="industries" tabindex="-1">Industries</button>
         <button id="compareTab" class="result-view-tab" type="button" role="tab" aria-selected="false" aria-controls="compareWrap" data-result-view="compare" tabindex="-1">Compare</button>
         <button
           id="failedTab"
@@ -407,6 +408,42 @@
           <table id="marketCapTable" class="market-cap-table"><thead><tr></tr></thead><tbody id="marketCapRows"></tbody></table>
           <p class="provider-stats-note">
             Percentiles rank each stock against every scored stock in this run, so in the whole run half the stocks are at the 50th percentile or above. Market caps are as of scoring. A range includes its lower limit and stops just below its upper one.
+          </p>
+        </div>
+      </section>
+      <section id="industriesWrap" aria-label="Scores by sector and industry" hidden>
+        <section id="industryTiles" class="metric-grid compare-tiles" aria-label="Industry summary"></section>
+        <div class="results-bar">
+          <section class="filter-toolbar industry-toolbar" aria-label="Industry controls">
+            <div class="statement-tabs" role="tablist" aria-label="Group by">
+              <button type="button" role="tab" aria-selected="true" data-industry-group="sector">Sectors</button>
+              <button type="button" role="tab" aria-selected="false" data-industry-group="industry">Industries</button>
+            </div>
+            <label>
+              <span>Search</span>
+              <input id="industrySearchInput" type="search" placeholder="Industry, company or ticker" autocomplete="off" />
+            </label>
+            <label title="Leave out groups with fewer scored stocks: their averages say little">
+              <span>Min stocks</span>
+              <input id="industryMinInput" type="number" min="1" step="1" />
+            </label>
+            <p id="industryStatus" class="filter-status" role="status"></p>
+          </section>
+          <section class="table-display-tools" aria-label="Industry table display options">
+            <details id="industryColumnSelector" class="column-selector">
+              <summary>Columns</summary>
+              <div class="column-selector-menu">
+                <div id="industryColumnSelectorOptions" class="column-selector-options"></div>
+                <button id="resetIndustryColumnsButton" class="column-reset-button" type="button">Reset columns</button>
+                <button id="resetIndustryColumnOrderButton" class="column-reset-button" type="button">Reset order</button>
+              </div>
+            </details>
+          </section>
+        </div>
+        <div class="table-wrap">
+          <table id="industryTable" class="industry-table"><thead><tr></tr></thead><tbody id="industryRows"></tbody></table>
+          <p class="provider-stats-note">
+            Click a name to see its stocks. Score Spread runs from the lowest to the highest score, with the middle half as a bar, the median as a tick and the run's average dashed. Sectors and industries are Yahoo Finance's, one per stock, refreshed weekly.
           </p>
         </div>
       </section>

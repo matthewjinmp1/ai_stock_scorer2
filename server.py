@@ -1048,6 +1048,9 @@ FUND_REFRESH_LOG_PATH = ROOT / "fund_refresh.log"
 _fund_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 # Weekly index members from the iShares ETFs that track them: 4 downloads, 2 s apart.
 INDEX_REFRESH_DAYS = 7
+# Weekly sector and industry per stock from Yahoo's screener: about 250 requests, 0.7 s apart.
+SECTOR_REFRESH_DAYS = 7
+_sector_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 _index_refresh = {"running": False, "last_attempt": 0.0, "error": None}
 
 
@@ -1092,6 +1095,14 @@ def refresh_funds():
 
 def refresh_indexes():
     refresh_holdings(_index_refresh, "fetch_indexes_to_db.py", "index")
+
+
+def sector_refresh_due(now=None):
+    return holdings_refresh_due("company_sectors", SECTOR_REFRESH_DAYS, now)
+
+
+def refresh_sectors():
+    refresh_holdings(_sector_refresh, "fetch_sectors_to_db.py", "sector")
 
 
 def industries_for_tickers(connection, tickers=None, run_id=None):
@@ -1193,6 +1204,8 @@ def company_refresh_loop():
                 refresh_funds()
             if index_refresh_due() and time.time() - _index_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
                 refresh_indexes()
+            if sector_refresh_due() and time.time() - _sector_refresh["last_attempt"] >= COMPANY_REFRESH_RETRY_SECONDS:
+                refresh_sectors()
             sec_listings.refresh_if_due()
             if (time.time() - _description_refresh["last_attempt"] >= DESCRIPTION_RETRY_SECONDS
                     and os.environ.get("OPENROUTER_KEY") and descriptions_missing()):
@@ -1245,6 +1258,9 @@ def ensure_scoring_schema():
             CREATE TABLE IF NOT EXISTS company_industries (
                 ticker TEXT NOT NULL, category TEXT NOT NULL, PRIMARY KEY (ticker, category));
             CREATE INDEX IF NOT EXISTS company_industries_category ON company_industries(category);
+            CREATE TABLE IF NOT EXISTS company_sectors (
+                ticker TEXT PRIMARY KEY, sector TEXT NOT NULL,
+                industry TEXT NOT NULL, fetched_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS company_descriptions (
                 ticker TEXT PRIMARY KEY, description TEXT NOT NULL,
                 model TEXT NOT NULL, created_at INTEGER NOT NULL);
@@ -3509,11 +3525,15 @@ def size_score_correlation(results):
 
 
 def run_market_cap_points(run_id):
-    """Every scored stock in a run with its score, run percentile and market cap (as of
-    scoring), for the run page's Market Cap tab. Small enough to send whole."""
+    """Every scored stock in a run with its score, run percentile, market cap (as of scoring),
+    sector and industry, for the run page's Market Cap and Industries tabs. Small enough to send whole."""
     payload = get_run(run_id, include_raw_response=False)
     if not payload:
         return None
+    with db_connect() as connection:
+        sectors = {ticker: (sector, industry) for ticker, sector, industry in connection.execute(
+            "SELECT ticker, sector, industry FROM company_sectors WHERE ticker IN (SELECT ticker FROM scoring_results WHERE run_id = ?)",
+            (run_id,))}
     points = []
     for result in payload["results"]:
         if result.get("score") is None or result.get("error"):
@@ -3524,6 +3544,8 @@ def run_market_cap_points(run_id):
             "score": float(result["score"]),
             "percentile": result.get("score_percentile"),
             "market_cap": result.get("market_cap_value"),
+            "sector": sectors.get(result.get("ticker"), ("", ""))[0],
+            "industry": sectors.get(result.get("ticker"), ("", ""))[1],
         })
     return {"run_id": run_id, "points": points}
 
@@ -5781,6 +5803,7 @@ def watched_signature():
         "stock-columns.js",
         "market-cap-ranges.js",
         "run-compare.js",
+        "run-industries.js",
         "start_server.sh",
     ]
     signature = []

@@ -2164,12 +2164,16 @@ class PortfolioTests(ServerTestCase):
 
     def test_market_cap_points_list_each_scored_stock_with_percentile_and_cap(self):
         run_id = self.scored_run()
+        with self.connect() as connection:
+            connection.execute("INSERT INTO company_sectors VALUES ('AAA', 'Technology', 'Semiconductors', 1)")
         points = {point["ticker"]: point for point in server.run_market_cap_points(run_id)["points"]}
 
         self.assertEqual(set(points), {"AAA", "BBB", "CCC"})
         self.assertEqual(points["AAA"]["score"], 90)
         self.assertEqual(points["AAA"]["percentile"], 100)
         self.assertEqual(points["CCC"]["percentile"], 0)
+        self.assertEqual((points["AAA"]["sector"], points["AAA"]["industry"]), ("Technology", "Semiconductors"))
+        self.assertEqual(points["BBB"]["industry"], "")
         self.assertTrue(all(point["market_cap"] > 0 for point in points.values()))
         self.assertIsNone(server.run_market_cap_points(run_id + 999))
 
