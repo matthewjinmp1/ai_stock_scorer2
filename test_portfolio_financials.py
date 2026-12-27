@@ -61,6 +61,38 @@ class CombineTest(unittest.TestCase):
         self.assertIsNone(cells["revenue"]["margin"])
         self.assertIsNone(cells["totalAssets"]["margin"])
 
+    def test_a_line_some_leave_out_is_estimated_so_it_matches_its_margin(self):
+        self.store.companies["A"]["ttm"]["grossProfit"] = 60
+        cells = self.combine(holding("A", 50, 1000), holding("B", 50, 100))["bases"]["whole"]["periods"]["ttm"]
+        gross = cells["grossProfit"]
+        self.assertAlmostEqual(gross["value"], 60 + 50 * 0.6)  # B at A's 60% margin
+        self.assertAlmostEqual(gross["margin"], gross["value"] / cells["revenue"]["value"] * 100)
+        self.assertAlmostEqual(gross["estimated"], 30 / 90 * 100)
+        self.assertEqual(gross["companies"], 1)
+        self.assertAlmostEqual(gross["value"] + cells["costOfRevenue"]["value"], cells["revenue"]["value"])
+        self.assertEqual(cells["netIncome"]["estimated"], 0)
+
+    def test_estimates_come_from_the_same_sector_when_enough_report(self):
+        companies = {f"T{i}": company(10 + i, {"revenue": 100, "sga": 30}) for i in range(3)}
+        companies |= {f"S{i}": company(20 + i, {"revenue": 100, "sga": 5}) for i in range(3)}
+        companies |= {"T9": company(30, {"revenue": 100}), "X": company(31, {"revenue": 100})}
+        sectors = {name: "Technology" if name[0] == "T" else "Staples" for name in companies if name != "X"}
+        result = pf.combine([holding(name, 1, 1000) for name in companies], Store(companies), sectors)
+        sga = result["bases"]["whole"]["periods"]["ttm"]["sga"]
+        self.assertAlmostEqual(sga["value"], 3 * 30 + 3 * 5 + 30 + 17.5)
+
+    def test_missing_operating_income_comes_from_the_companys_own_pretax_income(self):
+        self.store.companies["A"]["ttm"]["operatingIncome"] = 90
+        self.store.companies["B"]["ttm"].update(pretaxIncome=8, interestExpense=2)
+        for sector, own in ((None, 10), ("Financial Services", 8)):
+            result = pf.combine([holding("A", 50, 1000), holding("B", 50, 100)], self.store, {"B": sector})
+            self.assertAlmostEqual(result["bases"]["whole"]["periods"]["ttm"]["operatingIncome"]["value"], 90 + own)
+
+    def test_free_cash_flow_follows_from_estimated_capex(self):
+        self.store.companies["A"]["ttm"].update(capex=10, freeCashFlow=20)
+        cells = self.combine(holding("A", 50, 1000), holding("B", 50, 100))["bases"]["whole"]["periods"]["ttm"]
+        self.assertAlmostEqual(cells["freeCashFlow"]["value"], cells["operatingCashFlow"]["value"] - cells["capex"]["value"])
+
     def test_two_share_classes_are_one_whole_company(self):
         result = self.combine(holding("B", 50, 100), holding("B2", 50, 100))
         self.assertEqual(result["bases"]["whole"]["periods"]["ttm"]["revenue"]["value"], 50)

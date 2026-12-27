@@ -6,9 +6,17 @@ Two ways to add companies up:
   revenue, profit and so on behind each $1 invested.
 - "whole": every company in full, as if they were one big company.
 
-Growth and ratios only compare companies that have both numbers, so a company that listed last
-year, or never reports a line, can't distort them."""
+Many companies leave out a line (banks have no gross profit, some never split out SG&A). Their part is
+estimated: their revenue (or total assets) times the average margin of the holdings in their sector
+that do report it, or of all of them when fewer than three do. Operating income comes from the
+company's own pretax income instead. So every line covers the same
+companies, and a line divided by revenue is its margin. Each cell says how much of it is estimated.
+
+Growth and valuation ratios use reported numbers only, from companies that have both, so a company that
+listed last year can't distort them."""
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 SEC_APP = Path(__file__).resolve().parent.parent / "sec_financials"
@@ -32,6 +40,9 @@ LINES = [line for lines in STATEMENTS.values() for line in lines]
 MARGIN_OF = {"income": "revenue", "balance": "totalAssets", "cashflow": "revenue"}  # what each line is a percent of
 RETURN_ON_EQUITY = ("returnOnEquity", "Return on equity", "netIncome", "equity")  # under equity, on the balance sheet
 MULTIPLES = [("ps", "revenue"), ("pe", "netIncome"), ("pfcf", "freeCashFlow")]
+MARGIN_BASE = {key: MARGIN_OF[statement] for statement, items in STATEMENTS.items() for key, _ in items}
+SECTOR_MINIMUM = 3  # reporting companies a sector needs for an average of its own
+COMPANIES_DB = Path(__file__).resolve().parent / "companies.db"
 YIELDS = [("dividendYield", "dividends"), ("buybackYield", "buybacks")]
 
 
@@ -55,6 +66,8 @@ def tidy(values, *earlier):
         for key in ("dividends", "buybacks", "rnd"):
             if key not in lost:
                 values.setdefault(key, 0)
+    if "costOfRevenue" not in values and "revenue" in values and "grossProfit" in values:
+        values["costOfRevenue"] = values["revenue"] - values["grossProfit"]
     values.pop("shareholderPayments", None)
     if "dividends" in values and "buybacks" in values:
         values["shareholderPayments"] = values["dividends"] + values["buybacks"]
@@ -75,10 +88,22 @@ def periods_of(summary):
             "ttm": tidy(summary["ttm"], summary["prior"], of(last)), "prior": tidy(summary["prior"], of(last), of(last - 1))}
 
 
-def combine(holdings, store=None):
+def saved_sectors(tickers):
+    """{ticker: sector} from the scorer's database; empty when it can't be read."""
+    try:
+        with closing(sqlite3.connect(f"file:{COMPANIES_DB}?mode=ro", uri=True, timeout=10)) as connection:
+            return dict(connection.execute(
+                f"SELECT ticker, sector FROM company_sectors WHERE ticker IN ({','.join('?' * len(tickers))})", tickers))
+    except sqlite3.Error:
+        return {}
+
+
+def combine(holdings, store=None, sectors=None):
     """holdings: [{"ticker", "portfolio_weight" (percent), "market_cap_value"}]."""
     if not isinstance(holdings, list) or not holdings:
         raise ValueError("No holdings were given.")
+    if sectors is None:
+        sectors = {} if store else saved_sectors([str(holding.get("ticker") or "") for holding in holdings])
     store = store or sec_store()
     found = store.summaries([str(holding.get("ticker") or "") for holding in holdings])
     rows, missing, seen = [], [], set()
@@ -95,7 +120,7 @@ def combine(holdings, store=None):
             "weight": weight, "share": weight / cap, "cap": cap,
             # Two share classes of one company are one company when adding whole companies up.
             "whole": 0 if summary["cik"] in seen else 1,
-            "periods": periods_of(summary),
+            "periods": periods_of(summary), "sector": sectors.get(ticker),
         })
         seen.add(summary["cik"])
     years = sorted({year for row in rows for year in row["periods"] if year.isdigit()})
@@ -117,6 +142,39 @@ def _lines():
     return lines
 
 
+def estimates(rows, period, basis):
+    """[{line: amount}] for each row: the lines it doesn't report in this period, estimated from the
+    average margin of its sector's reporters (see the top of the file)."""
+    known = [row["periods"].get(period, {}) for row in rows]
+    filled = [{} for _ in rows]
+    for key, _ in LINES:
+        base = MARGIN_BASE[key]
+        if key == base:
+            continue
+        reporters = [(row["sector"], row[basis], have[key], have[base]) for row, have in zip(rows, known) if key in have and have.get(base, 0) > 0]
+        margins = {}
+        for sector in {row["sector"] for row in rows}:
+            peers = [item for item in reporters if sector and item[0] == sector]
+            peers = peers if len(peers) >= SECTOR_MINIMUM else reporters
+            total = sum(f * b for _, f, _, b in peers)
+            margins[sector] = sum(f * a for _, f, a, _ in peers) / total if total else None
+        for row, have, fill in zip(rows, known, filled):
+            if key not in have and have.get(base, 0) > 0 and margins[row["sector"]] is not None:
+                fill[key] = have[base] * margins[row["sector"]]
+    # Lines that follow from others are worked out from them, so the statement still adds up.
+    for row, have, fill in zip(rows, known, filled):
+        # Its own pretax income says more about a company's operating income than its peers' margins do
+        # (a bank isn't Visa). Interest comes on top, except at financial companies, where it's a running cost.
+        if "operatingIncome" in fill and "pretaxIncome" in have:
+            fill["operatingIncome"] = have["pretaxIncome"] + (0 if row["sector"] == "Financial Services" else have.get("interestExpense", 0))
+        every = {**fill, **have}
+        for key, first, sign, second in (("grossProfit", "revenue", -1, "costOfRevenue"), ("freeCashFlow", "operatingCashFlow", -1, "capex"),
+                                         ("shareholderPayments", "dividends", 1, "buybacks")):
+            if key in fill and first in every and second in every:
+                fill[key] = every[first] + sign * every[second]
+    return filled
+
+
 def _totals(rows, years, basis):
     def pair(period, first, other_period, second):
         """Both sums over the companies that have both numbers."""
@@ -124,21 +182,26 @@ def _totals(rows, years, basis):
         both = [item for item in both if item[1] is not None and item[2] is not None]
         return sum(f * a for f, a, _ in both), sum(f * b for f, _, b in both)
 
-    margin_of = {key: MARGIN_OF[statement] for statement, items in STATEMENTS.items() for key, _ in items}
     before = {year: str(int(year) - 1) for year in years}
     before["ttm"] = "prior"
     periods = {}
     for period in [*years, "ttm"]:
-        cells = {}
+        cells, filled = {}, estimates(rows, period, basis)
         for key, _ in LINES:
             have = [row for row in rows if key in row["periods"].get(period, {})]
             if not have:
                 continue
             now, then = pair(period, key, before[period], key)
-            part, base = pair(period, key, period, margin_of[key])
-            cells[key] = {"value": sum(row[basis] * row["periods"][period][key] for row in have), "companies": len(have),
-                          "weight": sum(row["weight"] for row in have) * 100, "growth": (now / then - 1) * 100 if then > 0 and now > 0 else None,
-                          "margin": part / base * 100 if base > 0 and key != margin_of[key] else None}
+            reported = [row[basis] * row["periods"][period][key] for row in have]
+            guessed = [row[basis] * fill[key] for row, fill in zip(rows, filled) if key in fill]
+            size, base = sum(map(abs, reported + guessed)), MARGIN_BASE[key]
+            # Every company with revenue is in both sums now; one without any can't be in a margin.
+            part = sum(guessed) + sum(row[basis] * row["periods"][period][key] for row in have if base in row["periods"][period])
+            whole = sum(row[basis] * row["periods"].get(period, {}).get(base, 0) for row in rows)
+            cells[key] = {"value": sum(reported) + sum(guessed), "companies": len(have), "weight": sum(row["weight"] for row in have) * 100,
+                          "estimated": sum(map(abs, guessed)) / size * 100 if size else 0,
+                          "growth": (now / then - 1) * 100 if then > 0 and now > 0 else None,
+                          "margin": part / whole * 100 if whole > 0 and key != base else None}
         key, _, top, bottom = RETURN_ON_EQUITY
         a, b = pair(period, top, period, bottom)
         if b > 0:

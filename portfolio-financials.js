@@ -38,6 +38,12 @@ export function financialRows(data, statement, basis, amount) {
   });
 }
 
+/** What to say about a cell that is partly estimated; nothing when that part is too small to matter. */
+export function estimateNote(row, cell) {
+  if (!(cell.estimated >= 1)) return "";
+  return `${percent(cell.estimated, 0)} of this is estimated: ${cell.companies} companies report it, and the rest are ${row.key === "operatingIncome" ? "worked out from their own pretax income" : `given their sector's average percent of ${row.statement === "balance" ? "total assets" : "revenue"}`}`;
+}
+
 /** A line's amount in one period, with its growth and its share of revenue (or assets) under it when asked for. */
 export function financialCell(row, cell, show) {
   if (!cell) return "--";
@@ -45,7 +51,8 @@ export function financialCell(row, cell, show) {
   const growth = show.growth && Number.isFinite(cell.growth) ? `<span class="ticker">${cell.growth > 0 ? "+" : ""}${percent(cell.growth)}</span>` : "";
   const margin = show.margin && Number.isFinite(cell.margin)
     ? `<span class="ticker" title="Percent of ${row.statement === "balance" ? "total assets" : "revenue"}">${percent(cell.margin)}</span>` : "";
-  return `<strong>${money(cell.value)}</strong>${growth}${margin}`;
+  const guess = estimateNote(row, cell);
+  return `<strong${guess ? ` title="${escapeHtml(guess)}"` : ""}>${guess ? "~" : ""}${money(cell.value)}</strong>${growth}${margin}`;
 }
 
 function periodColumn(key, label, defaultVisible, show) {
@@ -86,7 +93,7 @@ export function mountFinancials() {
       ...years.map((year) => periodColumn(String(year), String(year), year > lastYear - YEARS_SHOWN, show)),
       periodColumn("ttm", "Last 12 Months", true, show),
       {
-        key: "coverage", label: "Weight Covered", cellClass: "financials-number",
+        key: "coverage", label: "Weight Reporting", cellClass: "financials-number",
         sort: (row) => row.cells.ttm?.weight,
         render: (row) => (row.cells.ttm?.weight === undefined ? "" : `${percent(row.cells.ttm.weight, 0)}<span class="ticker">${row.cells.ttm.companies} stocks</span>`),
       },
@@ -126,6 +133,7 @@ export function mountFinancials() {
     $("financialsNote").textContent =
       `${data.covered.toLocaleString("en-US")} of ${data.holdings.toLocaleString("en-US")} holdings, ${percent(data.coveredWeight)} of the weight. `
       + (missing.length ? `Left out: ${missing.slice(0, 6).join(", ")}${missing.length > 6 ? ` and ${missing.length - 6} more` : ""}. ` : "")
+      + "~ is partly estimated: companies that don't report a line get their sector's average margin. "
       + "Past years show today's holdings. Growth compares only companies with both years. "
       + `SEC filings, refreshed ${new Date(data.fetchedAt * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.`;
   }
